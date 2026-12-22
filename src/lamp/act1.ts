@@ -7,13 +7,13 @@ import { act, alive, P } from '../figure/poses';
 import type { Pose } from '../figure/rig';
 import { cam, dirBody, ease3, inBody, keys, mix, ramp } from './kit';
 import { LAMP, room, ROOM, type RoomState } from './room';
-import { acting, type Body, sit, stand, walk, you } from './you';
+import { acting, type Body, sit, stand, walk, you, type Sticks } from './you';
 import { COIL, WIRING } from './inside';
 
 /** One view of the room. */
-export function inRoom(c: Ctx, t: number, eye: (t: number) => Eye, s: RoomState, o: { body?: Body | null; pose: (t: number) => Pose; front?: V3; line?: number; look?: Take['look']; id?: string; size?: number }): Take {
+export function inRoom(c: Ctx, t: number, eye: (t: number) => Eye, s: RoomState, o: { body?: Body | null; sticks?: Sticks; pose: (t: number) => Pose; front?: V3; line?: number; look?: Take['look']; id?: string; size?: number }): Take {
   const l = s.lamp ?? LAMP, h = s.hook ?? [0, 0], up: V3 = [h[0] - l[0], 2.7 - l[1], h[1] - l[2]], n = Math.hypot(...up), u: V3 = [up[0] / n, up[1] / n, up[2] / n];
-  return { body: ROOM, u: room(s, o.body ? you(o.body) : null, c.person(o.id ?? 'lamp', o.pose, eye(t), t, { at: [l[0] - u[0] * 0.012, l[1] - u[1] * 0.012, l[2] - u[2] * 0.012], size: o.size ?? 0.165, span: 25, mid: 9.6, head: u, front: o.front ?? [0, 0, 1], line: o.line ?? 2.6 })), eye, look: { focus: Math.hypot(...eye(t).pos.map((v, i) => v - l[i]!)), ...o.look } };
+  return { body: ROOM, u: room(s, o.sticks ?? (o.body ? you(o.body) : null), c.person(o.id ?? 'lamp', o.pose, eye(t), t, { at: [l[0] - u[0] * 0.012, l[1] - u[1] * 0.012, l[2] - u[2] * 0.012], size: o.size ?? 0.165, span: 25, mid: 9.6, head: u, front: o.front ?? [0, 0, 1], line: o.line ?? 2.6 })), eye, look: { focus: Math.hypot(...eye(t).pos.map((v, i) => v - l[i]!)), ...o.look } };
 }
 /** The same attitudes with hair and dress hanging quietly, as inside a bulb. */
 const calm = (p: Pose, d: Partial<Pose> = {}): Pose => ({ ...p, flow: [0, -1, -0.12], spread: 0.1, wave: 0.12, ...d });

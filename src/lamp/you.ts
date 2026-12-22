@@ -12,9 +12,14 @@ const ax = (a: number): M => { const c = Math.cos(a), s = Math.sin(a); return [[
 const go = (m: M, p: V3): V3 => add(add(add([0, 0, 0], m[0], p[0]), m[1], p[1]), m[2], p[2]), mul = (a: M, b: M): M => [go(a, b[0]), go(a, b[1]), go(a, b[2])];
 const bend = (a: V3, b: V3, l1: number, l2: number, pole: V3): [V3, V3] => { let d = sub(b, a), n = len(d); const max = (l1 + l2) * 0.999; if (n > max) { d = [d[0] * max / n, d[1] * max / n, d[2] * max / n]; n = max; } const u = unit(d), c = clamp((l1 * l1 + n * n - l2 * l2) / (2 * l1 * n), -1, 1), s = Math.sqrt(1 - c * c), q = unit(add(pole, u, -dot(pole, u))); return [add(add(a, u, l1 * c), q, l1 * s), add(a, d)]; };
 
-export const LIMBS = 48;
+export const LIMBS = 64;
+export interface Sticks { Ya: number[][]; Yb: number[][]; Yc: number[]; Yn: number }
+/** Fills the lists up and puts a ball around everything that is really there. */
+export function pack(A: number[][], B: number[][]): Sticks { while (A.length > LIMBS) { A.pop(); B.pop(); } let c: V3 = [0, 0, 0]; const n = A.length; for (const p of [...A, ...B]) c = add(c, [p[0]!, p[1]!, p[2]!], 1 / (2 * n)); let r = 0; for (const p of [...A, ...B]) r = Math.max(r, Math.hypot(p[0]! - c[0], p[1]! - c[1], p[2]! - c[2]) + p[3]!); while (A.length < LIMBS) { A.push([...A[0]!]); B.push([...B[0]!]); } return { Ya: A, Yb: B, Yc: [...c, r], Yn: n }; }
+/** Two unseen bodies as one. */
+export const both = (a: Sticks, b: Sticks): Sticks => pack([...a.Ya.slice(0, a.Yn), ...b.Ya.slice(0, b.Yn)], [...a.Yb.slice(0, a.Yn), ...b.Yb.slice(0, b.Yn)]);
 /** The body as rounded sticks: two lists of points with thickness, ready for the shaders, and a ball around everything. */
-export function you(b: Body): { Ya: number[][]; Yb: number[][]; Yc: number[] } {
+export function you(b: Body): Sticks {
   const A: number[][] = [], B: number[][] = [], S = b.scale ?? 1, coat = b.coat ?? 1, world = mul(ay(b.yaw), mul(ax(b.tip?.[0] ?? 0), az(b.tip?.[1] ?? 0))), W = (p: V3): V3 => add(b.pos, go(world, [p[0] * S, p[1] * S, p[2] * S]));
   const put = (p: V3, r: number, q: V3, s: number): void => { A.push([...W(p), r * S]); B.push([...W(q), s * S]); };
   const hip: V3 = [0, b.hip, 0], T = mul(ax(b.lean ?? 0), mul(az(b.side ?? 0), ay(b.twist ?? 0))), up = (p: V3): V3 => add(hip, go(T, p)), H = mul(T, mul(ay(b.turn ?? 0), mul(ax(b.nod ?? 0), az(b.tilt ?? 0)))), neck = up([0, 0.512, -0.008]), hd = (p: V3): V3 => add(neck, go(H, p));
@@ -32,9 +37,7 @@ export function you(b: Body): { Ya: number[][]; Yb: number[][]; Yc: number[] } {
   arm(b.L, 1); arm(b.R, -1);
   const leg = (l: Leg, s: 1 | -1): void => { const h: V3 = [0.092 * s, b.hip, 0], [kn, an] = bend(h, add(l.at, [0, 0.075, 0]), 0.43, 0.42, l.knee ?? [0.12 * s, 0, 1]); put(h, 0.094, kn, 0.066); put(kn, 0.064, an, 0.05); const e = l.toe ?? 0; put(add(an, [0, -0.032, -0.025]), 0.043, add(an, [0.02 * s, -0.04 + Math.sin(e) * 0.17, Math.cos(e) * 0.15]), 0.034); };
   leg(b.l, 1); leg(b.r, -1);
-  while (A.length > LIMBS) { A.pop(); B.pop(); }
-  let c: V3 = [0, 0, 0]; const n = A.length; for (const p of [...A, ...B]) c = add(c, [p[0]!, p[1]!, p[2]!], 1 / (2 * n)); let r = 0; for (const p of [...A, ...B]) r = Math.max(r, Math.hypot(p[0]! - c[0], p[1]! - c[1], p[2]! - c[2]) + p[3]!); while (A.length < LIMBS) { A.push([...A[0]!]); B.push([...B[0]!]); }
-  return { Ya: A, Yb: B, Yc: [...c, r] };
+  return pack(A, B);
 }
 /** Everything between two attitudes; angles and points simply blend. */
 export function between(a: Body, b: Body, k: number): Body { const f = (x: unknown, y: unknown): unknown => (typeof x === 'number' && typeof y === 'number' ? x + (y - x) * k : Array.isArray(x) && Array.isArray(y) ? x.map((v, i) => f(v, y[i])) : x && y && typeof x === 'object' && typeof y === 'object' ? Object.fromEntries([...new Set([...Object.keys(x), ...Object.keys(y)])].map((q) => [q, f((x as Record<string, unknown>)[q], (y as Record<string, unknown>)[q])])) : x ?? y); return f(a, b) as Body; }

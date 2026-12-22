@@ -19,7 +19,8 @@ float stick(vec3 P,vec3 D,float dd,vec4 a,vec4 b,float R){ vec3 v=b.xyz-a.xyz,w=
 `;
 /** The unseen body as something that takes light away. */
 export const SHADE = /* glsl */ `
-float you(vec3 P,vec3 L,float R){ vec3 D=L-P; float dd=dot(D,D),s=clamp(dot(Yc.xyz-P,D)/dd,0.,1.); if(length(P+D*s-Yc.xyz)>Yc.w+R*s+.02) return 1.; float c=9.; for(int i=0;i<${LIMBS};i++){ float x=stick(P,D,dd,Ya[i],Yb[i],R); float h=max(.55-abs(c-x),0.); c=min(c,x)-h*h*.45; } return smoothstep(-1.,1.,c); }
+float Yk=1.; float Yc0=9.;
+float you(vec3 P,vec3 L,float R){ Yc0=9.; if(Yk<.5) return 1.; vec3 D=L-P; float dd=dot(D,D),s=clamp(dot(Yc.xyz-P,D)/dd,0.,1.); if(length(P+D*s-Yc.xyz)>Yc.w+R*s+.02) return 1.; float c=9.; for(int i=0;i<${LIMBS};i++){ if(float(i)>=Yn) break; float x=stick(P,D,dd,Ya[i],Yb[i],R); float h=max(.55-abs(c-x),0.); c=min(c,x)-h*h*.45; } Yc0=c; return smoothstep(-1.,1.,c); }
 `;
 /** A person drawn with one glowing wire: outline picture on a card at Fp, turned towards the camera. */
 export const WIRE = /* glsl */ `
@@ -50,4 +51,11 @@ void lamp(vec3 ro,vec3 rd,vec3 A,inout vec3 c,inout float t){
   float T; vec4 p=person(ro,rd,T); if(T<t){ vec3 q=ro+rd*T-Fp.xyz; float h=Pe.x*(Pe.z>.999?1.:smoothstep(0.,.25,Pe.z*1.3-length(q)/Fp.w*1.6)); c=mix(c,c*.5+vec3(.020,.018,.017)*(1.+2.*Wi.w+3.*Dr.y),(p.r+.5*p.g)*(1.-smoothstep(.0,.22,h))*.85); c+=hot(h)*Pe.y*(p.r+p.g*.38)+hot(h)*Pe.w*p.b; if(p.r+p.g>.22) t=T; }
   if(g0>0.){ vec3 N=gn(q0+rd*g0,u); float nv=max(dot(-rd,N),0.),F=.035+.965*pow(1.-nv,5.); c=c*(1.-F)+env(reflect(rd,N))*F+wm*Li.x*pow(1.-nv,4.)*.10; if(nv<.42) t=g0; }
 }
+`;
+
+/** The unseen body made solid. */
+export const SOLID = /* glsl */ `
+float solid(vec3 p){ float d=1e3; for(int i=0;i<${LIMBS};i++){ if(float(i)>=Yn) break; float x=cap2(p,Ya[i].xyz,Yb[i].xyz,Ya[i].w,Yb[i].w); d=smin(d,x,.022); } return d; }
+vec3 solidN(vec3 p){ vec3 n=vec3(0.); for(int i=0;i<4;i++){ vec3 k=vec3(float(((i+3)>>1)&1),float((i>>1)&1),float(i&1))*2.-1.; n+=k*solid(p+k*.0015); } return normalize(n); }
+float solidAt(vec3 ro,vec3 rd,float m){ vec3 q=ro-Yc.xyz; float b=dot(q,rd),h=b*b-dot(q,q)+Yc.w*Yc.w*1.02; if(h<0.) return -1.; h=sqrt(h); float t=max(-b-h,.01),e=min(-b+h,m); for(int i=0;i<64;i++){ float d=solid(ro+rd*t); if(d<.0006+.0004*t) return t; t+=d*.95; if(t>e) break; } return -1.; }
 `;

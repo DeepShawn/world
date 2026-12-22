@@ -10,12 +10,12 @@ export interface Shot { id: string; /** seconds of the song; the opening is nega
 export class Ctx {
   constructor(readonly film: Film) {}
   /** The one in the lamp, as a picture to be placed at `at`. `size` metres are 20 units of the body, which is 17 tall. */
-  person(id: string, pose: (t: number) => Pose, eye: Eye, t: number, o: { at: V3; size: number; front?: V3; head?: V3; span?: number; mid?: number; line?: number; most?: number }): Record<string, Val> {
+  person(id: string, pose: (t: number) => Pose, eye: Eye, t: number, o: { at: V3; size: number; front?: V3; head?: V3; span?: number; mid?: number; line?: number; most?: number; /** drawn once from the front onto a fixed sheet with these directions */ card?: readonly [V3, V3] }): Record<string, Val> {
     const s = this.film.stage, l = lens(eye), U = unit(o.head ?? [0, 1, 0]), F0 = o.front ?? [0, 0, 1], F = unit(add(F0, U, -dot(F0, U))), R = cross(U, F), V = unit(add(l.o, o.at, -1)), up = dot(V, U), yaw = Math.atan2(dot(V, R), dot(V, F)), pitch = Math.asin(clamp(up, -1, 1)), span = o.span ?? 20, m = (o.size * span) / 20, X = Math.abs(up) > 0.9995 ? R : unit(cross(U, V)), Y = cross(V, X), d = Math.max(0.02, dot(add(o.at, l.o, -1), l.z)), px = clamp((m * 540 * l.f) / d, 60, o.most ?? 1500);
-    s.g.flush(); const f = s.figure.draw(id, pose, t, { x: 0, y: 0, size: px, span, mid: o.mid ?? 9, yaw, pitch, line: o.line ?? 2.6 }, s.g.px); s.bind();
+    s.g.flush(); const f = s.figure.draw(id, pose, t, { x: 0, y: 0, size: px, span, mid: o.mid ?? 9, yaw: o.card ? 0 : yaw, pitch: o.card ? 0 : pitch, line: o.line ?? 2.6 }, s.g.px); s.bind();
     // where the feed wires hold on: just behind the shoulders
     const chest = s.figure.solved.bones[2]!.elements, hold = (x: number): V3 => { const y = 13.0, z = -0.9, k = o.size / 20, b = (i: number): number => chest[i]! * x + chest[4 + i]! * y + chest[8 + i]! * z + chest[12 + i]!, p = [b(0), b(1) - (o.mid ?? 9), b(2)]; return add(add(add(o.at, R, p[0]! * k), U, p[1]! * k), F, p[2]! * k); };
-    return { FG: { tex: f.tex }, Fp: [...o.at, m], Fx: X, Fy: Y, Wa: hold(0.7), Wb: hold(-0.7) };
+    return { FG: { tex: f.tex }, Fp: [...o.at, m], Fx: o.card ? o.card[0] : X, Fy: o.card ? o.card[1] : Y, Wa: hold(0.7), Wb: hold(-0.7) };
   }
 }
 export interface Options { /** corner terminal */ text?: boolean; only?: string }

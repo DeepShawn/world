@@ -1,0 +1,7 @@
+// Star trails that close into a tunnel around whoever hangs in the middle.
+import { BULB, LIGHT, SHADE, WIRE } from './glsl';
+/** Tr: seconds, turn, how long the trails are, how far the black disc in the middle has grown */
+export const TRANCE = LIGHT + SHADE + WIRE + 'vec3 env(vec3 r){ return vec3(.02,.03,.06); }' + BULB + /* glsl */ `
+vec4 scene(vec3 ro,vec3 rd){ float r=length(rd.xy)/max(-rd.z,.05),a=atan(rd.y,rd.x); vec3 c=vec3(0.); for(int k=0;k<4;k++){ float f=float(k),dir=mod(f,2.)*2.-1.,u=log(max(r,1e-3))*(17.+5.*f)+Tr.x*(2.2+.9*f)*(1.+.35*Tr.x)*(-1.)+f*3.7,i=floor(u),v=fract(u)-.5; float n=floor(3.+3.*h2(vec2(i,f+1.))),w=a+dir*(-Tr.y*(.55+.5*h2(vec2(i,f+5.))))+u*.10*Tr.y*.25+h2(vec2(i,f+9.))*TAU,s=TAU/n,q=mod(w,s)/s,len=mix(.03,.30+.62*h2(vec2(i+floor(w/s),f+3.)),Tr.z); float px=.0016/max(r,.01)*(17.+5.*f)+.04; float ln=smoothstep(.17+px,.04,abs(v+(h2(vec2(i,f+7.))-.5)*.5)); float tr=smoothstep(len,len*mix(.4,.94,Tr.z),q)*smoothstep(0.,len*mix(.5,.05,Tr.z),q)*(.18+.82*pow(q/len,2.2)); float h=h2(vec2(i,f+11.)); vec3 col=mix(mix(vec3(1.,.62,.28),vec3(1.,.86,.62),h*2.),mix(vec3(.62,.80,1.),vec3(.30,.48,1.),h*2.-1.),step(.5,h)); c+=col*ln*tr*(.30+1.9*pow(h2(vec2(i,f+13.)),3.))*step(.28,h2(vec2(i,f+17.)))*smoothstep(.02,.20,r)*(.9+.5*Tr.x*.2); }
+  c+=vec3(.05,.035,.07)*.35/(.25+r*1.6)*(1.-Tr.w); float R=.34*Tr.w*Tr.w; float t=50.; lamp(ro,rd,La.xyz+Fy*3.,c,t); float d=r-R; if(Tr.w>0.){ c*=smoothstep(-.004,.004,d); c+=vec3(1.,.78,.52)*.010*Tr.w/(abs(d)+.004)*step(0.,d)+vec3(1.,.8,.6)*.05*Tr.w/(d*d*30.+.06)*step(0.,d); } return vec4(c,-1.); }
+`;
