@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { type V3, clamp } from '../core/math';
-import { BONES } from './toon';
+import { BONES } from './shader';
 
 /** Bone order used by the vertex shader. L is the character's own left (+x when facing +z). */
 export const B = { hips: 0, spine: 1, chest: 2, neck: 3, head: 4, armL: 5, foreL: 6, handL: 7, armR: 8, foreR: 9, handR: 10, footL: 11, footR: 12, prop: 13, thighL: 14, shinL: 15, thighR: 16, shinR: 17 } as const;
