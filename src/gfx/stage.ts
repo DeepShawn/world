@@ -36,12 +36,12 @@ void main(){ vec4 s0=texture(S,vUv); float z=texture(Z,vUv).r; vec4 p=M*vec4(vUv
 export class Stage {
   readonly r: THREE.WebGLRenderer;
   w = 0; h = 0; /** scene buffer size */ sw = 0; sh = 0;
-  hdr!: THREE.WebGLRenderTarget; tmp!: THREE.WebGLRenderTarget; acc!: THREE.WebGLRenderTarget; out!: THREE.WebGLRenderTarget;
+  hdr!: THREE.WebGLRenderTarget; /** second scene buffer with depth, for scenes that smear or bend their picture afterwards */ tmpz!: THREE.WebGLRenderTarget; tmp!: THREE.WebGLRenderTarget; acc!: THREE.WebGLRenderTarget; out!: THREE.WebGLRenderTarget;
   private mips: THREE.WebGLRenderTarget[] = [];
   private ups: THREE.WebGLRenderTarget[] = [];
   private cache = new Map<string, THREE.RawShaderMaterial>();
   private tri: THREE.Mesh; private fs = new THREE.Scene(); private cam = new THREE.Camera();
-  /** sub-pixel offset of the current sub-frame, in scene pixels */ jx = 0; jy = 0;
+  /** sub-pixel offset of the current sub-frame, in scene pixels */ jx = 0; jy = 0; /** index of the sub-frame */ sub = 0;
   look: Look = { ...LOOK };
   hud: THREE.Texture | null = null; hudAlpha = 0;
   constructor(canvas: HTMLCanvasElement | OffscreenCanvas) {
@@ -56,8 +56,8 @@ export class Stage {
     const sw = Math.round(w * ss), sh = Math.round(h * ss);
     if (w === this.w && h === this.h && sw === this.sw) return;
     this.w = w; this.h = h; this.sw = sw; this.sh = sh; this.r.setPixelRatio(1); this.r.setSize(w, h, false);
-    for (const t of [this.hdr, this.tmp, this.acc, this.out, ...this.mips, ...this.ups]) t?.depthTexture?.dispose(), t?.dispose();
-    this.hdr = this.target(sw, sh, { depth: true }); this.tmp = this.target(sw, sh); this.acc = this.target(sw, sh); this.out = this.target(sw, sh);
+    for (const t of [this.hdr, this.tmpz, this.tmp, this.acc, this.out, ...this.mips, ...this.ups]) t?.depthTexture?.dispose(), t?.dispose();
+    this.hdr = this.target(sw, sh, { depth: true }); this.tmpz = this.target(sw, sh, { depth: true }); this.tmp = this.target(sw, sh); this.acc = this.target(sw, sh); this.out = this.target(sw, sh);
     this.mips = []; this.ups = [];
     let a = Math.max(2, sw >> 1), b = Math.max(2, sh >> 1);
     for (let i = 0; i < 7 && Math.min(a, b) > 3; i++) { this.mips.push(this.target(a, b)); this.ups.push(this.target(a, b)); a >>= 1; b >>= 1; }

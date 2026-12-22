@@ -1,4 +1,5 @@
 // Page used by the command-line tools: draws any moment at any size, one frame at a time.
+import { character } from './character/character';
 import { Film, type DrawOptions } from './film';
 
 const canvas = document.querySelector('canvas')!, film = new Film(canvas);
@@ -16,3 +17,4 @@ const api = {
 };
 declare global { interface Window { MV: typeof api } }
 window.MV = api;
+(window as unknown as Record<string, unknown>).MVC = character();

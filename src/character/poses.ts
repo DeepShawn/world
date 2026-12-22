@@ -1,5 +1,5 @@
 import { type V3, TAU, clamp, mix, noise1, smooth } from '../core/math';
-import { type HandPose, pose, type Pose } from './rig';
+import { blend, type HandPose, pose, type Pose } from './rig';
 
 type Curl = HandPose['curl'];
 export const open: Curl = [0.05, 0.06, 0.1, 0.14, 0.2], soft: Curl = [0.2, 0.18, 0.28, 0.36, 0.42];
@@ -26,6 +26,12 @@ export const P = {
   /** left palm laid on a sheet of glass in front */
   palm: pose({ head: [0.03, 0, 0.04], chest: [0.03, -0.08, 0], L: hand([1.25, 13.7, 2.95], [0.05, 0.99, 0.02], [0, 0, 1], [0.02, 0, 0, 0, 0.02], 0.55, [1, -0.9, -0.1]), worry: 0.35, mouth: 0 }),
 } as const;
+
+/** Poses on a timeline, eased from one to the next. */
+export function act(keys: readonly (readonly [number, Pose])[], x: number): Pose {
+  const n = keys.length; if (x <= keys[0]![0]) return keys[0]![1]; if (x >= keys[n - 1]![0]) return keys[n - 1]![1];
+  let i = 0; while (x > keys[i + 1]![0]) i++; const a = keys[i]!, b = keys[i + 1]!; return blend(a[1], b[1], smooth(0, 1, (x - a[0]) / (b[0] - a[0])));
+}
 
 /** Breath, small sway and blinks on top of any pose; a pure function of time. */
 export function alive(p: Pose, t: number, k = 1, seed = 0): Pose {

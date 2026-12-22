@@ -11,6 +11,7 @@ uniform vec4 uG[5];     // xyz: where loose strands point, from root to tip (the
 uniform vec4 uHairP;    // x response, y spread, z wave height, w time
 uniform vec4 uSkirtP;   // x opening angle, y push amount, z ripple, w knees
 uniform vec4 uSkirtQ;   // xyz push direction, w slow billow
+uniform vec4 uTwist;    // x turns per unit of height, y centre height, z pull toward the ends, w wave (the figure read out line by line, each line at another moment)
 vec3 turn(vec3 p,vec3 k,float a){ float c=cos(a),s=sin(a); return p*c+cross(k,p)*s+k*dot(k,p)*(1.-c); }
 void toward(inout vec3 r,inout vec3 n,vec3 from,vec3 to,vec3 spare,float w){ float th=acos(clamp(dot(from,to),-1.,1.)); vec3 ax=cross(from,to); float l=length(ax); ax=l<.02?spare:ax/l; r=turn(r,ax,th*w); n=turn(n,ax,th*w); }
 void deform(out vec3 P,out vec3 N){
@@ -42,6 +43,7 @@ void deform(out vec3 P,out vec3 N){
     int a=int(aBone.x+.5),b=int(aBone.y+.5); mat4 m=uBones[a]*aBone.z+uBones[b]*(1.-aBone.z); P=(m*vec4(position,1.)).xyz; N=mat3(m)*normal;
     P+=vec3(sin(t*2.3+ph),0.,cos(t*1.7+ph))*aDyn.w*.12;
   }
+  if(uTwist.x!=0.||uTwist.z!=0.){ float h=P.y-uTwist.y,a=uTwist.x*h+uTwist.w*sin(h*.9+uHairP.w*3.),c=cos(a),q=sin(a); P.xz=mat2(c,-q,q,c)*P.xz; N.xz=mat2(c,-q,q,c)*N.xz; P.y=uTwist.y+h*(1.+uTwist.z*abs(h)); P.xz/=1.+uTwist.z*abs(h)*.6; }
   P=(uWorld*vec4(P,1.)).xyz; N=normalize(mat3(uWorld)*N);
 }`;
 
@@ -62,7 +64,7 @@ void main(){ vec3 P,N; deform(P,N);
   float asp=uRes.x/uRes.y, ppu=projectionMatrix[1][1]*.5*uRes.y/max(c0.w,.01);
   float px=clamp(uInk.x*ppu,uInk.y*uRes.y/1080.,uInk.z*uRes.y/1080.)*aMisc.x;
   vec2 d=n.xy; d/=max(length(d),1e-4);
-  c.xy=c0.xy/c0.w*c.w; c.xy+=d*vec2(1./asp,1.)*px*2./uRes.y*c.w;
+  if(c0.w>.05){ c.xy=c0.xy/c0.w*c.w; c.xy+=d*vec2(1./asp,1.)*px*2./uRes.y*c.w; } else c=c0; // points behind the lens keep their place
   vC=aCol.rgb/255.; vRest=position; vP1=aCol.w; gl_Position=c; }`;
 
 /** Colour logic shared by every surface of the character. */
@@ -74,6 +76,7 @@ uniform sampler2D uAtlas; uniform sampler2DShadow uShadow; uniform mat4 uShadowM
 uniform vec4 uEye;     // x open L, y open R, z gaze x, w gaze y
 uniform vec4 uFace;    // x brow raise, y brow worry(+)/anger(-), z mouth curve, w mouth open
 uniform vec4 uFace2;   // x blush, y tears, z iris bloom, w eye squint-smile
+uniform vec4 uGrow;    // the figure exists inside this ball (rest space): centre, radius
 uniform vec3 uInkCol; uniform vec4 uGlow; // x strength of the ember in the hair, y whole-figure exposure, z emblem glow, w wireframe
 out vec4 o;
 #define PI 3.14159265
@@ -84,7 +87,7 @@ float line(float d,float w){ return aa(abs(d)-w); }
 float shadowAt(vec3 P){
   if(uShadowOn<.5) return 1.;
   vec4 q=uShadowM*vec4(P,1.); vec3 c=q.xyz*.5+.5; if(any(lessThan(c,vec3(0.)))||any(greaterThan(c,vec3(1.)))) return 1.;
-  float e=1./2048., s=0.; c.z-=.0024;
+  float e=1./1536., s=0.; c.z-=.0024;
   s+=texture(uShadow,c+vec3(-e,-e*.4,0.)); s+=texture(uShadow,c+vec3(e*.4,-e,0.)); s+=texture(uShadow,c+vec3(e,e*.4,0.)); s+=texture(uShadow,c+vec3(-e*.4,e,0.));
   return s*.25;
 }
@@ -111,10 +114,10 @@ void eye(vec2 p,float side,float op,inout vec3 c){
   ic=mix(ic,vec3(1.,.90,.62),smoothstep(.55,.0,length((q-vec2(.0,-.62))*vec2(.85,1.5)))*.75);
   // the emblem sleeps in the iris; it only blooms when the story asks for it
   float em=emblem(q/.86,12.); ic=mix(ic,vec3(1.,.80,.42),aa(em)*uFace2.z);
-  float pu=length((q-vec2(0.,.05))*vec2(1.12,.86)); ic=mix(ic,vec3(.115,.055,.065),aa(pu-.36)); 
+  float pu=length((q-vec2(0.,.05))*vec2(1.12,.86)); ic=mix(ic,mix(vec3(.115,.055,.065),vec3(.004),uFace2.z),aa(pu-.36)); 
   ic=mix(ic,vec3(.20,.10,.105),smoothstep(.84,.97,r));
   ic*=1.-.42*smoothstep(.34,.02,up-p.y);
-  sc=mix(sc,ic,aa(r-1.)); float irisA=aa(r-1.)*W*smoothstep(.02,.12,op);
+  sc=mix(sc,ic,aa(r-1.)); float irisA=aa(r-1.)*W*smoothstep(.02,.12,op)*(1.-aa(pu-.37));
   // catch-lights
   vec2 hl=p-vec2(-.03,-.05)-g*vec2(.22,.10);
   sc=mix(sc,vec3(1.,.985,.96),aa(length((hl-vec2(-.13*side+.03,.20))*vec2(1.,.82))-.088)); sc=mix(sc,vec3(1.,.96,.90),aa(length(hl-vec2(.17,-.26))-.042)*.85);
@@ -159,6 +162,7 @@ vec3 face(vec2 f,vec3 skin,float lit){
   return c;
 }
 void main(){
+  float gd=uGrow.w>40.?-1e3:length(vRest-uGrow.xyz)-uGrow.w+(h1(floor(vRest.y*9.)+floor(vRest.x*9.)*57.+floor(vRest.z*9.)*131.)-.5)*1.3; if(gd>0.) discard;
   int mat=int(vCol.w+.5), pat=int(vBack.w+.5);
   bool front=gl_FrontFacing; vec3 N=normalize(vN); if(!front) N=-N;
   vec3 V=normalize(cameraPosition-vP); vec3 base=front?vCol.rgb:vBack.rgb;
@@ -212,26 +216,40 @@ void main(){
   c=mix(c,flat_,(1.-uFill.x)*1.0+uFill.x*rv*step(uFill.y,40.));
   if(uFill.w>0.){ vec2 g=gl_FragCoord.xy; float k=h1(floor(vRest.y*14.)+floor(vRest.x*14.)*57.+floor(vRest.z*14.)*131.); if(k<uFill.w) discard; }
   c=pow(max(c,0.),vec3(2.2)); if(mat==1){ float e=smoothstep(.15,1.,vS); c+=vec3(1.,.30,.07)*uGlow.x*(.10+e*e)*(.35+.65*lit)*base.r; } { float bn=dot(N,uBounceDir); c+=pow(base,vec3(2.2))*uBounce.rgb*(smoothstep(-.1,.55,bn)*.65+.35*smoothstep(.45,.6,bn))*(1.-.5*inkA); } c*=uGlow.y;
-  if(mat==5) c+=pow(max(base,0.),vec3(2.2))*gIris*vec3(1.,.62,.30)*(.55+1.2*uFace2.z);
+  if(mat==5) c+=pow(max(base,0.),vec3(2.2))*gIris*vec3(1.,.46,.15)*(.55+1.1*uFace2.z);
   if(mat==6) c+=vec3(1.,.36,.10)*uGlow.z*pow(max(dot(N,V),0.),2.);
-  o=vec4(c,0.);
+  c+=vec3(1.,.36,.10)*exp(gd*2.2)*3.; o=vec4(c,0.);
 }`;
 
-const INK_FRAG = /* glsl */ `precision highp float; precision highp int; in vec3 vC; in vec3 vRest; in float vP1; uniform vec3 uInkCol; uniform vec4 uFill; uniform vec4 uGlow; out vec4 o;
+const INK_FRAG = /* glsl */ `precision highp float; precision highp int; in vec3 vC; in vec3 vRest; in float vP1; uniform vec3 uInkCol; uniform vec4 uFill; uniform vec4 uGlow; uniform vec4 uGrow; out vec4 o;
 float h1(float n){ uint v=uint(int(floor(n))+1048576); uint q=v*747796405u+2891336453u; uint w=((q>>((q>>28u)+4u))^q)*277803737u; return float(((w>>22u)^w)>>8u)/16777216.; }
-void main(){ vec3 c=uInkCol; if(vP1<1.5&&vP1>.5) c=mix(uInkCol,vec3(.30,.10,.06),.45*uFill.x); if(vP1<.5||vP1>4.5) c=mix(uInkCol,vec3(.34,.15,.14),.35*uFill.x); o=vec4(pow(c,vec3(2.2))*uGlow.y,0.); }`;
+void main(){ if(uGrow.w<40.&&length(vRest-uGrow.xyz)-uGrow.w+(h1(floor(vRest.y*9.)+floor(vRest.x*9.)*57.+floor(vRest.z*9.)*131.)-.5)*1.3>0.) discard; vec3 c=uInkCol; if(vP1<1.5&&vP1>.5) c=mix(uInkCol,vec3(.30,.10,.06),.45*uFill.x); if(vP1<.5||vP1>4.5) c=mix(uInkCol,vec3(.34,.15,.14),.35*uFill.x); o=vec4(pow(c,vec3(2.2))*uGlow.y,0.); }`;
 
 const DEPTH_FRAG = /* glsl */ `precision highp float; out vec4 o; void main(){ o=vec4(1.); }`;
 const DEPTH_VERT = /* glsl */ `precision highp float; precision highp int;
 ${DEFORM}
 void main(){ vec3 P,N; deform(P,N); gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`;
 
+/** The figure as loose characters or points: each one flies in from the stream and settles on the surface. */
+const DOT_VERT = /* glsl */ `precision highp float; precision highp int;
+${DEFORM}
+in vec4 aId; uniform vec2 uRes; uniform vec4 uDots; // x size in units, y share shown, z flight 1 far .. 0 settled, w brightness
+uniform vec4 uGrow; uniform vec3 uStream; uniform vec3 cameraPosition; out vec4 vC; flat out float vG;
+void main(){ vec3 P,N; deform(P,N); float gd=length(position-uGrow.xyz)-uGrow.w; float k=clamp(uDots.z>0.?gd/uDots.z+aId.x*.35:0.,0.,1.); k=k*k*(3.-2.*k); float sc=length(uWorld[1].xyz);
+ vec3 R=vec3(aId.y-.5,aId.z-.5,aId.w-.5); P+=(uStream*(.25+aId.x)+R*9.)*k*k*sc; P+=vec3(sin(aId.y*40.+k*9.),cos(aId.z*40.+k*7.),sin(aId.w*40.))*k*1.6*sc;
+ vec3 V=normalize(cameraPosition-P); float f=smoothstep(-.15,.35,dot(N,V)); f=mix(f,1.,k); float a=step(aId.w,uDots.y)*f*uDots.w; if(uGrow.w<40.) a*=gd<0.?exp(gd*1.6):1.; int m=int(aCol.w+.5); vec3 c=m==1?vec3(1.,.30,.07):m==0||m==5?vec3(1.,.66,.46):vec3(1.,.52,.26); vC=vec4(mix(c,vec3(.74,.88,1.),k*.85)*a,1.); vG=floor(aId.y*256.);
+ gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); gl_PointSize=a<=0.?0.:max(1.,uDots.x*sc*projectionMatrix[1][1]*.5*uRes.y/gl_Position.w*(.6+.8*aId.z)); if(a<=0.) gl_Position=vec4(2.,2.,2.,1.); }`;
+const DOT_FRAG = /* glsl */ `precision highp float; in vec4 vC; flat in float vG; uniform sampler2D uGlyph; uniform float uGlyphOn; out vec4 o; void main(){ vec2 q=gl_PointCoord; float a=uGlyphOn>.5?texture(uGlyph,(vec2(mod(vG,16.),floor(vG/16.))+q)/16.).r:smoothstep(.5,.2,length(q-.5)); o=vec4(vC.rgb*a,0.); }`;
+const WIRE_FRAG = /* glsl */ `precision highp float; precision highp int; in vec3 vP; in vec3 vN; in vec2 vUv; in vec4 vCol; in vec4 vBack; in vec3 vMisc; in vec3 vRest; in float vS; uniform vec4 uGrow; uniform vec4 uWire; uniform vec3 cameraPosition; out vec4 o;
+void main(){ float gd=length(vRest-uGrow.xyz)-uWire.w; if(gd>0.) discard; float f=abs(dot(normalize(vN),normalize(cameraPosition-vP))); o=vec4(uWire.rgb*(.25+1.2*pow(1.-f,2.)+3.*exp(gd*2.)),0.); }`;
+
 export type Uniforms = Record<string, THREE.IUniform>;
 
-export interface ToonSet { u: Uniforms; fill: THREE.RawShaderMaterial; ink: THREE.RawShaderMaterial; depth: THREE.RawShaderMaterial }
+export interface ToonSet { u: Uniforms; fill: THREE.RawShaderMaterial; ink: THREE.RawShaderMaterial; depth: THREE.RawShaderMaterial; dots: THREE.RawShaderMaterial; wire: THREE.RawShaderMaterial }
 
 export function toonSet(u: Uniforms): ToonSet {
   const mk = (vertexShader: string, fragmentShader: string): THREE.RawShaderMaterial =>
     new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: u, vertexShader, fragmentShader, side: THREE.DoubleSide });
-  return { u, fill: mk(VERT, FRAG), ink: mk(INK_VERT, INK_FRAG), depth: mk(DEPTH_VERT, DEPTH_FRAG) };
+  const glow = (m: THREE.RawShaderMaterial): THREE.RawShaderMaterial => { m.transparent = true; m.depthWrite = false; m.blending = THREE.CustomBlending; m.blendSrc = m.blendDst = THREE.OneFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor; return m; };
+  return { u, fill: mk(VERT, FRAG), ink: mk(INK_VERT, INK_FRAG), depth: mk(DEPTH_VERT, DEPTH_FRAG), dots: glow(mk(DOT_VERT, DOT_FRAG)), wire: glow(mk(VERT, WIRE_FRAG)) };
 }

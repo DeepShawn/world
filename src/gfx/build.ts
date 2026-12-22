@@ -25,6 +25,9 @@ export class Builder {
   private pos: number[] = []; private nor: number[] = []; private uv: number[] = [];
   private col: number[] = []; private bck: number[] = []; private mis: number[] = []; private bon: number[] = []; private dyn: number[] = []; private roo: number[] = [];
   private idx: number[] = [];
+  /** runs of triangles with the same treatment: [first index, tier, has outline] */
+  private runs: [number, number, boolean][] = [];
+  /** 0 body, 1 fine detail that casts no shadow */ tier = 0;
   /** current transform applied to everything that is added */
   xf: THREE.Matrix4 | null = null;
   get count(): number { return this.pos.length / 3; }
@@ -47,6 +50,7 @@ export class Builder {
 
   /** General parametric patch. u and v run 0..1; normals come from finite differences. */
   grid(nu: number, nv: number, f: (u: number, v: number, i: number, j: number) => GridPoint, base: Vtx, o: { wrapU?: boolean; flip?: boolean } = {}): void {
+    this.runs.push([this.idx.length, this.tier, (base.ink ?? 1) > 0]);
     const g: GridPoint[][] = [];
     for (let j = 0; j <= nv; j++) { const row: GridPoint[] = []; for (let i = 0; i <= nu; i++) row.push(f(i / nu, j / nv, i, j)); g.push(row); }
     const at = (i: number, j: number): V3 => {
@@ -119,7 +123,7 @@ export class Builder {
     for (let ring = 0; ring < 2; ring++) for (let i = 0; i < N; i++) {
       const a = ((i + ring * 0.5) / N) * TAU, L = R * (ring ? 0.8 : 1) * (0.94 + 0.12 * hash1(i * 5 + ring)), W = (R * 2.35) / N, z = ring * R * 0.1;
       const d: V3 = [Math.sin(a), Math.cos(a), 0], e: V3 = [d[1], -d[0], 0];
-      this.grid(6, 6, (u, t) => {
+      this.grid(4, 5, (u, t) => {
         const s = Math.sin(Math.PI * (0.08 + 0.92 * t) ** 0.9) ** 0.75, x = (u - 0.5) * 2, w = W * 0.5 * s;
         const h = z + R * (0.05 + 0.13 * Math.sqrt(Math.max(0, 1 - x * x)) * s + 0.08 * t * t);
         const q = add(mul(d, R * 0.14 + (L - R * 0.14) * t), mul(e, x * w));
@@ -132,12 +136,14 @@ export class Builder {
 
   /** Small oval links along a path. */
   chain(path: readonly V3[], n: number, r: number, base: Vtx, dyn?: (t: number) => Dyn): void {
+    const tier = this.tier; this.tier = 1;
     for (let i = 0; i < n; i++) {
       const t = (i + 0.5) / n, p = crom(path, t), d = norm(sub(crom(path, Math.min(1, t + 0.5 / n)), crom(path, Math.max(0, t - 0.5 / n))));
       const a0 = norm(cross(d, [0.3, 0.1, 1])), b0 = cross(d, a0), a = i % 2 ? a0 : b0, L = r * 1.75;
       const ring: V3[] = []; for (let k = 0; k <= 8; k++) { const th = (k / 8) * TAU; ring.push(add(p, add(mul(d, Math.cos(th) * L), mul(a, Math.sin(th) * r)))); }
       this.tube(ring, 8, 4, () => [r * 0.3, r * 0.3], { ...base, dyn: dyn?.(t) }, { up: cross(d, a) });
     }
+    this.tier = tier;
   }
 
   /** Bundled threads hanging from a bound neck. */
@@ -156,13 +162,18 @@ export class Builder {
     this.grid(nu, nv, (u, v) => { const p = a(v), q = b(v), w = len(sub(p, q)); let r: V3 = [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u]; if (o.bulge) r = add(r, o.bulge(u, v)); return { p: r, uv: o.uv?.(u, v) ?? [u, v], edge: o.trim ? Math.min(Math.min(u, 1 - u) * w, (1 - v) * L) : undefined, v: o.v?.(u, v) }; }, base);
   }
 
-  geometry(): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry(), f = (a: number[], n: number): THREE.BufferAttribute => new THREE.BufferAttribute(new Float32Array(a), n);
-    g.setAttribute('position', f(this.pos, 3)); g.setAttribute('normal', f(this.nor, 3)); g.setAttribute('uv', f(this.uv, 2));
-    g.setAttribute('aCol', new THREE.BufferAttribute(new Uint8Array(this.col), 4)); g.setAttribute('aBack', new THREE.BufferAttribute(new Uint8Array(this.bck), 4));
-    g.setAttribute('aMisc', f(this.mis, 4)); g.setAttribute('aBone', f(this.bon, 4)); g.setAttribute('aDyn', f(this.dyn, 4)); g.setAttribute('aRoot', f(this.roo, 3));
-    g.setIndex(new THREE.BufferAttribute(new Uint32Array(this.idx), 1));
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 8, 0), 14);
-    return g;
+  geometry(): THREE.BufferGeometry { return this.geometries().full; }
+  /** The same vertices with three index lists: everything, outlined parts, shadow casters. */
+  geometries(): { full: THREE.BufferGeometry; ink: THREE.BufferGeometry; shadow: THREE.BufferGeometry } {
+    const f = (a: number[], n: number): THREE.BufferAttribute => new THREE.BufferAttribute(new Float32Array(a), n), A: Record<string, THREE.BufferAttribute> = {
+      position: f(this.pos, 3), normal: f(this.nor, 3), uv: f(this.uv, 2), aCol: new THREE.BufferAttribute(new Uint8Array(this.col), 4), aBack: new THREE.BufferAttribute(new Uint8Array(this.bck), 4),
+      aMisc: f(this.mis, 4), aBone: f(this.bon, 4), aDyn: f(this.dyn, 4), aRoot: f(this.roo, 3),
+    };
+    const pick = (ok: (tier: number, ink: boolean) => boolean): THREE.BufferGeometry => {
+      const g = new THREE.BufferGeometry(), ix: number[] = []; for (const k in A) g.setAttribute(k, A[k]!);
+      this.runs.forEach(([a, t, k], i) => { if (!ok(t, k)) return; const e = this.runs[i + 1]?.[0] ?? this.idx.length; for (let q = a; q < e; q++) ix.push(this.idx[q]!); });
+      g.setIndex(new THREE.BufferAttribute(new Uint32Array(ix), 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 8, 0), 14); return g;
+    };
+    return { full: pick(() => true), ink: pick((_t, k) => k), shadow: pick((t) => t === 0) };
   }
 }

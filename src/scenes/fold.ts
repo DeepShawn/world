@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import type { Scene } from '../film';
 import { HEAD, VHEAD } from '../gfx/glsl';
-import { aim, fit, type Shot } from '../gfx/stage';
-import { at, BAR, bars, HITS, lastHit } from '../core/timeline';
-import { clamp, ease, hash2, mix, smooth, TAU } from '../core/math';
+import { aim, fit, type Shot, type Stage } from '../gfx/stage';
+import { BAR, bars, HITS, lastHit } from '../core/timeline';
+import { hash2, smooth } from '../core/math';
 import { track } from '../core/track';
 import { energy } from '../core/energy';
+import { character, NIGHT } from '../character/character';
+import { act, alive, P } from '../character/poses';
+import { blend, pose, type Pose } from '../character/rig';
 
 // The city is twelve slabs on hinges. Every accent bends one hinge by 30 degrees until the street meets itself overhead.
 export const SLAB = 64, NX = 84, NZ = 32, CELL = 2, RAD = SLAB / 2 / Math.tan(Math.PI / 12);
@@ -29,16 +32,16 @@ void main(){ vec3 N=normalize(vN),V=cameraPosition-vW; float d=length(V); V/=d; 
   float sidex=abs(vL.x)>vB.x*.4999?vL.z:vL.x, half_=abs(vL.x)>vB.x*.4999?vB.z*.5:vB.x*.5;
   if(!top){ // rows of small windows; far away they melt into an even glow
     vec2 w0=fwidth(vec2(sidex*7.5,vL.y*4.2)); float lv=max(log2(max(max(w0.x,w0.y)*2.6,1.)),0.),l0=floor(lv),lf=smoothstep(.25,.95,lv-l0); vec3 acc=vec3(0.); float dens=mix(.80,.36,vR.y);
-    for(int k=0;k<2;k++){ float sc=exp2(-(l0+float(k))); vec2 g=vec2(sidex*7.5+40.,vL.y*4.2)*sc,w=w0*sc; vec2 id=floor(g),f=fract(g)-.5; float L=l0+float(k),dn=dens+L*.035;
+    for(int k=0;k<2;k++){ float sc=exp2(-(l0+float(k))); vec2 g=vec2(sidex*7.5+40.,vL.y*4.2)*sc,w=w0*sc; vec2 id=floor(g),f=fract(g)-.5; float L=l0+float(k),dn=min(dens+L*.055,.93);
       float r=h2(id+vec2(floor(vR.x*911.)+L*37.,floor(vR.y*577.))), row=h1(id.y+floor(vR.x*997.)+L*91.); float on=step(dn,r)*step(.35,row)+step(.93,row)*.8*step(L,1.5); float fl=.5+.5*step(.35,fract(r*7.+T*.7*step(.88,r)));
-      float cell=smoothstep(.34+w.x,.34-w.x,abs(f.x))*smoothstep(.24+w.y,.24-w.y,abs(f.y)); vec3 wm=mix(ME,HOT,step(.80,vR.y)*.7+.25*r); acc+=wm*cell*on*fl*(1.+L*.10)*(k==0?1.-lf:lf); }
+      float cell=smoothstep(.34+w.x,.34-w.x,abs(f.x))*smoothstep(.24+w.y,.24-w.y,abs(f.y)); vec3 wm=mix(ME,HOT,step(.88,vR.y)*.6+.16*r); acc+=wm*cell*on*fl*(1.+L*.30)*(k==0?1.-lf:lf); }
     float lod=smoothstep(1.,3.,lv);
     float eq=smoothstep(vB.y*(.15+.95*uBeat.x*(.35+.65*vR.y)),0.,vL.y); float tip=pow(sat(vL.y/60.),1.6);
-    col+=acc*(.42+2.4*eq*uBeat.y+5.*wave+2.6*tip)*(1.-uDark); col+=ME*tip*tip*.20*(1.-uDark);
-    float seam=step(.90,vR.x)*smoothstep(fwidth(sidex)+.03,.0,abs(sidex)); col+=HOT*seam*(1.2+5.*uBeat.x+5.*wave)*(1.-lod)*(1.-uDark); // a few towers are split by one white line
+    col+=acc*(.30+1.5*eq*uBeat.y+3.6*wave+1.7*tip)*mix(.62,1.,sat(lv))*(1.-uDark); col+=ME*tip*tip*.20*(1.-uDark);
+    float seam=step(.90,vR.x)*smoothstep(fwidth(sidex)+.03,.0,abs(sidex)); col+=HOT*seam*(.8+3.*uBeat.x+3.*wave)*(1.-lod)*(1.-uDark); // a few towers are split by one white line
   } else if(vR.y>.90) col+=ME*smoothstep(.20,.0,length(vL.xz))*5.*(.3+.7*uBeat.x)*(1.-uDark);
   vec3 q=vec3(vB.x*.5-abs(vL.x),vB.y-vL.y,vB.z*.5-abs(vL.z)); float e2=top?min(q.x,q.z):min(q.y,max(q.x,q.z)); float ew=fwidth(e2)+.003; float edge=smoothstep(ew*1.5,0.,e2)*min(1.,.03/ew);
-  vec3 fi=film(c,1.25+vR.x*.35+vL.y*.004); col+=mix(vec3(.5,.30,.22),fi,.55)*edge*(.22+3.*wave)*(1.-.8*uDark)+fi*fr*.16*(1.-.7*uDark);
+  vec3 fi=film(c,1.25+vR.x*.35+vL.y*.004); col+=mix(vec3(.5,.30,.22),fi,.55)*edge*(.22+3.*wave)*(1.-.8*uDark)+mix(ME*.35,fi,.35)*fr*.07*(1.-.7*uDark);
   if(uRust>0.) col=mix(col,vec3(.05,.028,.018)*(.3+.7*max(0.,dot(N,vec3(.3,.8,.5))))+vec3(.02,.008,.004)*n2(vL.xy*2.),uRust);
   float fog=1.-exp(-d*d*uFog.z); col=mix(col,vec3(.012,.0038,.0022)*uFog.x,fog); o=vec4(col,1.); }`;
 
@@ -49,7 +52,7 @@ void main(){ vec3 N=normalize(vN),V=cameraPosition-vW; float d=length(V); V/=d; 
   for(int k=0;k<2;k++){ vec2 q=k==0?p:p.yx; float lane=q.x/16.; float li=floor(lane+.5),lx=(lane-li)*16.; float sp=(h1(li*3.+float(k)*51.)*.6+.7)*(k==0?46.:30.); 
     for(int m=0;m<2;m++){ float s=m==0?1.:-1.; float dx=lx-s*.55; float w=max(fwidth(lx),.05); float ln=smoothstep(w+.12,.0,abs(dx)); float z=q.y*s+T*sp; float seg=z/22.; float a=h2(vec2(floor(seg),li*7.+float(m)+float(k)*40.)); float tr=pow(fract(seg),3.)*step(.45,a); col+=mix(ME,m==0?HOT:ME*.8,.6*a)*ln*tr*(2.6+5.*uBeat.x)*(1.-uDark); } }
   vec2 g=abs(fract(p/CELL-.5)-.5)*CELL; col+=vec3(.05,.02,.012)*smoothstep(fwidth(p.x)*1.5+.02,0.,min(g.x,g.y))*.35;
-  float wave=exp(-abs(abs(vR.w+vL.z)-uWave.x)*.08)*uWave.y; col+=(ME*.8+film(c,1.6)*.3)*wave*.35; col+=film(c,1.25)*pow(1.-c,5.)*.22;
+  float wave=exp(-abs(abs(vR.w+vL.z)-uWave.x)*.08)*uWave.y; col+=(ME*.8+film(c,1.6)*.3)*wave*.35; col+=(ME*.55+film(c,1.25)*.25)*pow(1.-c,5.)*.13;
   float fog=1.-exp(-d*d*uFog.z); col=mix(col,vec3(.012,.0038,.0022)*uFog.x,fog); o=vec4(col,1.); }`.replace('/CELL-', `/${CELL.toFixed(1)}-`).replace(')*CELL;', `)*${CELL.toFixed(1)};`);
 
 /** Joint angles (front 1..6, back 1..6) at a moment. */
@@ -71,7 +74,7 @@ export function city(): City {
   g.setAttribute('position', box.getAttribute('position')); g.setAttribute('normal', box.getAttribute('normal'));
   const A: number[] = [], R: number[] = [];
   for (let s = -5; s <= 6; s++) for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
-    const x = (i - NX / 2 + 0.5) * CELL, z = (j - NZ / 2 + 0.5) * CELL; const rx = Math.abs(((x + 8) % 16 + 16) % 16 - 8), rz = Math.abs(((z + s * SLAB + 8) % 16 + 16) % 16 - 8); if (rx < 1.5 || rz < 1.5) continue;
+    const x = (i - NX / 2 + 0.5) * CELL, z = (j - NZ / 2 + 0.5) * CELL; const rx = Math.abs(((x + 8) % 16 + 16) % 16 - 8), rz = Math.abs(((z + s * SLAB + 8) % 16 + 16) % 16 - 8); if (rx < 1.5 || rz < 1.5 || Math.abs(x) < 5) continue; // side streets, and one wide avenue down the middle
     const r = hash2(i + s * 997, j + 311), r2 = hash2(i * 3 + s * 71, j * 5 + 17), r3 = hash2(i * 11 + s * 13, j * 7 + 5); if (r3 < 0.07) continue;
     const u = (j + 0.5) / NZ, petal = Math.sin(Math.PI * u) ** 0.8 * (0.35 + 0.65 * Math.sin(Math.PI * u) ** 3); // each slab swells into a petal
     const h = 0.8 + r ** 6 * 20 * (1 - petal * 0.6) + petal * (16 + 40 * r2 ** 2.2);
@@ -93,22 +96,39 @@ export function city(): City {
   return shared;
 }
 
-// camera: x y z | target x y z | fov | roll
-const path = track([
-  [31.9, 6, 7, -70, 0, 9, 40, 62, 0], [33.2, 3, 9, -34, 0, 24, 60, 66, 0.05], [34.6, -4, 20, -8, 0, 62, 70, 74, -0.12], [36.0, -14, 52, 0, 2, 118, 62, 80, 0.2],
-  [37.3, -10, 96, -20, 6, 190, 60, 84, 0.65], [38.4, 26, 118, -26, 0, 126, 40, 82, 1.2], [39.3, 150, RAD, -8, 0, RAD, 0, 62, 1.45], [40.2, 214, RAD, 0, 0, RAD, 0, 60, 1.62],
+// The protagonist stands in the street, is lifted off it, tumbles through the closing ring and comes to rest on its axis.
+// x y z | scale | yaw | pitch | roll
+const body = track([
+  [31.8, 0, 0.1, 12, 0.36, 3.05, 0, 0], [33.2, 0, 0.1, 12, 0.36, 3.05, 0, 0], [33.7, 0, 3.2, 12, 0.38, 3.15, 0.12, 0.05], [34.6, 0.5, 22, 10, 0.46, 3.5, -0.3, 0.2], [35.4, 1, 48, 6, 0.6, 4.55, -0.45, -0.3], [36.1, 0, 75, 2, 0.8, 5.62, 0.06, 0.12],
+  [37.2, 0, 104, 0, 1.2, 8.6, -0.2, -0.25], [38.2, 0, RAD - 18, 0, 1.9, 12.6, 0.1, 0.12], [39.0, 0, RAD - 23, 0, 2.6, 14.14, 0, 0], [40.5, 0, RAD - 23, 0, 2.6, 14.14, 0, 0],
 ]);
-export const foldShot = (bar: number): Shot => { const k = path(bar); return { pos: [k[0]!, k[1]!, k[2]!], at: [k[3]!, k[4]!, k[5]!], fov: k[6]!, roll: k[7]!, near: 0.3, far: 2500 }; };
+// camera, relative to the protagonist and in units of their size: x y z | aim x y z | fov | roll
+const path = track([
+  [31.8, 5, 4, -104, 0, 34, 60, 56, 0], [32.5, 6, 5, -74, 0, 34, 60, 60, 0.03], [33.2, 7, 7, -40, 0, 24, 30, 64, -0.04], [33.8, 6, 15, -31, 0, 14, 10, 66, -0.14], [34.6, -9, 27, -21, 0, 8, 6, 70, 0.12],
+  [35.4, -19, 17, -6, 0, 12, 1, 58, 0.42], [36.05, -5.6, 14.9, 8.2, 0.2, 15.2, 0, 42, 0.16], [36.7, 6, 13, 17, 0, 11.5, 0, 56, -0.4], [37.5, 26, 4, 22, 0, 8, 0, 74, -1.4], [38.3, 52, 9, 10, 0, 8.6, 0, 76, -3.0], [39.1, 66, 8.9, 1, 0, 8.85, 0, 64, -5.2], [39.8, 80, 8.85, 0, 0, 8.85, 0, 60, -6.283], [40.4, 83, 8.85, 0, 0, 8.85, 0, 60, -6.283],
+]);
+export const foldShot = (bar: number): Shot => { const k = path(bar), b = body(bar), S = b[3]!; return { pos: [b[0]! + k[0]! * S, b[1]! + k[1]! * S, b[2]! + k[2]! * S], at: [b[0]! + k[3]! * S, b[1]! + k[4]! * S, b[2]! + k[5]! * S], fov: k[6]!, roll: k[7]!, near: 0.3, far: 2500 }; };
 
-const cam = new THREE.PerspectiveCamera();
+const lift = blend(P.reach, P.float, 0.35), KEYS: [number, Pose][] = [
+  [31.8, pose({ ...P.stand, flow: [-0.35, -0.5, 0.8], respond: 0.95, spread: 0.35, wave: 0.2, push: [-0.2, -0.6, 0.6], pushAmt: 0.42, ripple: 0.22, head: [-0.12, 0, 0] })],
+  [33.2, pose({ ...P.stand, flow: [-0.4, -0.3, 0.85], respond: 0.95, spread: 0.45, wave: 0.24, push: [-0.2, -0.5, 0.7], pushAmt: 0.5, ripple: 0.28, head: [-0.42, 0.1, 0], chest: [-0.12, 0, 0], L: P.float.L })],
+  [34.0, { ...lift, flow: [0.1, -0.9, 0.3], pushAmt: 0.5 }], [34.8, { ...P.float, flow: [0.3, 0.5, -0.8], push: [0.2, -0.4, -0.6], brow: 0.3, worry: 0.6 }], [35.6, { ...P.fall, rot: [0, 0, 0], flow: [-0.5, 0.8, 0.2], push: [-0.3, -0.5, 0.3], brow: 0.35, worry: 0.7 }],
+  [36.1, { ...P.float, rot: [0, 0, 0], spine: [0, 0, 0], chest: [0, 0, 0], head: [0.04, 0, 0.08], neck: [0, 0, 0], gaze: [0, 0], flow: [0.25, 0.85, -0.35], spread: 0.7, wave: 0.3, brow: 0.3, worry: 0.65, mouth: -0.05, open: 0.12, L: P.fall.L }], [36.6, { ...P.reach, rot: [0, 0, 0], flow: [0.6, 0.2, -0.7], spread: 0.7, wave: 0.28 }], [37.4, { ...P.float, flow: [0.7, 0.35, 0.4], spread: 0.8 }], [38.4, { ...P.float, flow: [-0.75, 0.1, 0.3], spread: 1, flare: 0.3 }], [39.3, { ...P.float, rot: [0, 0, 0], flow: [0, 0.75, -0.5], spread: 1.25, wave: 0.3, flare: 0.3, head: [0, 0, 0], neck: [0, 0, 0] }], [40.6, { ...P.float, rot: [0, 0, 0], flow: [0, 0.8, -0.5], spread: 1.3, wave: 0.3, flare: 0.32, head: [0, 0, 0], neck: [0, 0, 0] }],
+];
+const actor = (t: number): Pose => { const b = bars(t), k = body(b), q = act(KEYS, b), p = alive(q, t, 0.7); if (b > 35.7 && b < 36.5) { p.eyeL = q.eyeL; p.eyeR = q.eyeR; } return { ...p, rot: [k[5]! + p.rot[0], k[4]!, k[6]! + p.rot[2]] }; };
+const cam = new THREE.PerspectiveCamera(), was = new THREE.PerspectiveCamera(), W = new THREE.Matrix4();
+const view = (b: number, s: Stage, c: THREE.PerspectiveCamera): Shot => { const shot = foldShot(b), j = lastHit(HITS.fold, b), t = b * BAR, k = Math.exp(-j.since * 9) * 0.4 * smooth(-1, 0, j.i) * body(b)[3]!; shot.fov = fit(shot.fov, s.sw / s.sh); shot.pos[1] += Math.sin(t * 71) * k; shot.pos[0] += Math.sin(t * 93) * k * 0.6; aim(c, shot, s); return shot; };
 export const fold: Scene = {
-  prepare() { city(); },
-  draw(f, to, s) {
-    const b = bars(f.t), c = city(), j = joints(b), shot = foldShot(b); shot.fov = fit(shot.fov, s.sw / s.sh);
-    const shake = Math.exp(-j.since * 9) * 0.5; shot.pos[1] += Math.sin(f.t * 71) * shake; shot.pos[0] += Math.sin(f.t * 93) * shake * 0.6; aim(cam, shot, s);
-    c.set({ F: j.F, K: j.K, t: f.t, wave: [j.since * 260, 1.5 * Math.exp(-j.since * 2.2) * smooth(-1, 0, j.hit)], beat: [energy('drums', f.t), 1], fog: [1.4, 0.0000055] });
-    s.clear(to, [0.0022, 0.0012, 0.0016]); s.draw(c.group, cam, to);
+  prepare() { city(); character(); },
+  draw(f, to, s, film) {
+    const b = bars(f.t), c = city(), j = joints(b), me = character(), k = body(b), hit = Math.exp(-j.since * 2.2) * smooth(-1, 0, j.hit); view(b, s, cam); view(bars(f.t - f.dt), s, was);
+    c.set({ F: j.F, K: j.K, t: f.t, wave: [j.since * 260, 1.5 * hit], beat: [energy('drums', f.t), 1], fog: [1.4, 0.0000055] });
+    s.clear(s.tmpz, [0.0022, 0.0012, 0.0016]); s.draw(c.group, cam, s.tmpz);
+    if (film.debug.me !== 0) {
+      const glow = 0.32 + 0.5 * hit; me.lightFrom(cam, { ...NIGHT, key: [-0.55, 0.62, 0.62], keyCol: [0.7, 0.69, 0.76], bounce: [0.75 * glow, 0.25 * glow, 0.075 * glow], bounceDir: [0.75, -0.6, 0.1], rim: [1, 0.7, 0.45, 1], rimDir: [0.65, 0.2, -0.75], hair: 0.4 + 0.4 * hit, emblem: 1.4 + 2 * hit });
+      W.makeScale(k[3]!, k[3]!, k[3]!).setPosition(k[0]!, k[1]!, k[2]!); me.pose(actor, f.t, W); me.cast(s); me.draw(s, cam, s.tmpz);
+    }
+    s.smear(s.tmpz, to, cam, was, f.t * 60 + s.sub * 7.3);
   },
-  look: (f) => ({ exposure: 1.15, vignette: 0.5, bloom: 0.7, aberration: 0.0012 + 0.004 * Math.exp(-joints(bars(f.t)).since * 8) }),
+  look: (f) => ({ exposure: 1.15, vignette: 0.5, bloom: 0.5, aberration: 0.001 + 0.0022 * Math.exp(-joints(bars(f.t)).since * 8) }),
 };
-void [at, clamp, ease, mix, TAU];

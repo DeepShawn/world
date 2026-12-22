@@ -12,7 +12,7 @@ interface Lock { w: number; th: number; col: number; ph: number; amp?: number; s
 /** One tapered lock along `pts` (root to tip). */
 function lock(b: Builder, pts: V3[], o: Lock): void {
   const root = pts[0]!, up = o.out ?? [root[0], 0.15, root[2] + 0.05];
-  b.tube(pts, o.segs ?? 22, o.sides ?? 6, (t) => { const k = Math.min(1, 0.45 + t * 5) * (1 - t ** (o.blunt ?? 2.4)) ** 0.85 + 0.004; return [o.w * k, o.th * k]; },
+  b.tube(pts, o.segs ?? 20, o.sides ?? 5, (t) => { const k = Math.min(1, 0.45 + t * 5) * (1 - t ** (o.blunt ?? 2.4)) ** 0.85 + 0.004; return [o.w * k, o.th * k]; },
     { mat: Mat.Hair, col: o.col, bone: HEAD, root, ink: o.ink ?? 0.85, bias: o.bias ?? 0, pat: Math.floor(o.ph * 200) }, { up, ridge: 0.7, uvLen: 1, dyn: (t) => ({ kind: DynKind.Strand, s: t, ph: o.ph, amp: o.amp ?? 1, swing: o.swing ?? 0 }) });
 }
 
@@ -43,7 +43,7 @@ export function buildHair(b: Builder): void {
     // long front locks down to the corset
     for (let k = 0; k < 4; k++) {
       const o = k * 0.07, end = [10.7, 11.5, 12.2, 10.2][k]!;
-      lock(b, [[0.5 * s, 16.1, 0.3 - o], [0.84 * s, 15.4, 0.42 - o], [(0.92 + o) * s, 14.5, 0.46 - o], [(0.9 + o) * s, 13.6, 0.68], [(0.98 + o * 1.5) * s, 12.5, 0.98], [(0.9 + o) * s, mix(12.5, end, 0.6), 1.02], [(0.74 + o * 2) * s, end, 0.94]], { w: 0.15 - k * 0.018, th: 0.07, col: col(1.02), ph: 0.2 + k * 0.17 + (s > 0 ? 0.4 : 0), amp: 0.9, out: [s, 0, 0.5], segs: 30 });
+      lock(b, [[0.5 * s, 16.1, 0.3 - o], [0.84 * s, 15.4, 0.42 - o], [(0.92 + o) * s, 14.5, 0.46 - o], [(0.9 + o) * s, 13.6, 0.68], [(0.98 + o * 1.5) * s, 12.5, 0.98], [(0.9 + o) * s, mix(12.5, end, 0.6), 1.02], [(0.74 + o * 2) * s, end, 0.94]], { w: 0.15 - k * 0.018, th: 0.07, col: col(1.02), ph: 0.2 + k * 0.17 + (s > 0 ? 0.4 : 0), amp: 0.9, out: [s, 0, 0.5], segs: 22 });
     }
   }
   // the long back hair: two spreading masses, outer locks light, inner ones deep; it always lies outside the skirt
@@ -57,16 +57,17 @@ export function buildHair(b: Builder): void {
     for (let i = 0; i < n; i++) {
       const s = i % 2 ? 1 : -1, f = ((i >> 1) + 0.5) / (n / 2), a = s * mix(1.5, 3.02, f), out = Q() < 0.5 ? -1 : 1;
       lock(b, path(s, a, 0.2 + 1.2 * Q() ** 0.7, s * (0.55 + reach * (1 - f) ** 0.8 + 0.3 * Q()), mix(7.5, 7.1, f) + vary * (Q() - 0.5) * 3.6, o + 0.35 * Q(), out * (0.25 + 0.75 * Q())),
-        { w: w * (0.8 + 0.5 * Q()), th: 0.09, col: tone(C.hair, shade * (0.94 + 0.12 * Q())), ph: Q(), out: [Math.sin(a), 0.1, Math.cos(a)], segs: 40, blunt: 1.9 });
+        { w: w * (0.8 + 0.5 * Q()), th: Math.min(0.08, w * 0.45), col: tone(C.hair, shade * (0.9 + 0.2 * Q())), ph: Q(), out: [Math.sin(a), 0.1, Math.cos(a)], segs: 26, sides: 4, blunt: 1.9 });
     }
   };
-  back(30, 0.7, 0.3, 2.5, 0.35, 71, 0.05); back(54, 1.0, 0.27, 3.2, 0.5, 72, 0.18); back(34, 1.07, 0.15, 3.45, 0.75, 73, 0.3);
+  back(34, 0.7, 0.26, 2.5, 0.35, 71, 0.05); back(84, 1.0, 0.17, 3.2, 0.55, 72, 0.18); back(56, 1.07, 0.1, 3.45, 0.8, 73, 0.3);
   // a few thin strands that escape in wide loops, and a haze of single hairs
   const S = rng(99);
   for (let i = 0; i < 16 + 190; i++) {
-    const thin = i >= 16, s = S() < 0.5 ? 1 : -1, f = S(), a = s * mix(1.35, 3.05, f), w = thin ? 0.009 + 0.007 * S() : 0.034, c = (S() < 0.6 ? 1 : -1) * (0.5 + 0.9 * S());
-    lock(b, path(s, a, 0.2 + 1.2 * S(), s * (0.6 + 3.5 * (1 - f) ** 0.75), 7.1 + 1.5 * (S() - 0.5), 0.2 + 0.5 * S(), c), { w, th: w * 0.8, col: tone(C.hair, 0.9 + 0.35 * S()), ph: S(), out: [Math.sin(a), 0.1, Math.cos(a)], segs: thin ? 28 : 44, sides: 3, blunt: 6, ink: thin ? 0 : 0.7, swing: 0.25 });
+    const thin = i >= 16; b.tier = thin ? 1 : 0; const s = S() < 0.5 ? 1 : -1, f = S(), a = s * mix(1.35, 3.05, f), w = thin ? 0.009 + 0.007 * S() : 0.034, c = (S() < 0.6 ? 1 : -1) * (0.5 + 0.9 * S());
+    lock(b, path(s, a, 0.2 + 1.2 * S(), s * (0.6 + 3.5 * (1 - f) ** 0.75), 7.1 + 1.5 * (S() - 0.5), 0.2 + 0.5 * S(), c), { w, th: w * 0.8, col: tone(C.hair, 0.9 + 0.35 * S()), ph: S(), out: [Math.sin(a), 0.1, Math.cos(a)], segs: thin ? 18 : 34, sides: 3, blunt: 6, ink: thin ? 0 : 0.7, swing: 0.25 });
   }
+  b.tier = 0;
 }
 
 /** Flower, bow, veil and tassels on the character's left temple; one earring. */

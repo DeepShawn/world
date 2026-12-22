@@ -32,9 +32,10 @@ export class Film {
     const s = this.stage, id = o.scene ?? this.sceneAt(t), sc = SCENES[id]; if (!sc) { s.clear(null); return; }
     const n = o.samples ?? 1, shutter = (o.shutter ?? 0.5) / (o.fps ?? 30), q = o.q ?? 1;
     s.look = { ...LOOK, ...sc.look?.({ t, dt: shutter, q }) };
-    if (n <= 1) { s.jx = s.jy = 0; sc.draw({ t, dt: shutter, q }, s.hdr, s, this); s.finish(s.hdr, t); return; }
+    if (n <= 1) { s.jx = s.jy = s.sub = 0; sc.draw({ t, dt: shutter, q }, s.hdr, s, this); s.finish(s.hdr, t); return; }
     s.clear(s.acc, [0, 0, 0], 0);
     for (let i = 0; i < n; i++) {
+      s.sub = i;
       s.jx = ((0.5 + (i + 1) * 0.7548776662) % 1) - 0.5; s.jy = ((0.5 + (i + 1) * 0.569840291) % 1) - 0.5;
       sc.draw({ t: t + (shutter * i) / n, dt: shutter / n, q }, s.hdr, s, this); s.copy(s.hdr, s.acc, 1 / n, true);
     }
