@@ -7,6 +7,7 @@ import { line } from '../core/cues';
 import { act, alive } from '../figure/poses';
 import type { Pose } from '../figure/rig';
 import { cam, ease3, keys, mix, ramp, through } from './kit';
+import type { Val } from '../gfx/stage';
 import { LAMP, room, type RoomState } from './room';
 import { acting, type Body, between, sit, stand, walk, you, type Sticks } from './you';
 import { inRoom, Q } from './act1';
@@ -14,7 +15,7 @@ import { HALL, SEA, SHEET, TOWER, WHEEL } from './verse1';
 
 const len = (a: V3, b: V3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 /** any space that is not the room, with the lamp somewhere in it */
-export function place(c: Ctx, t: number, bodyText: string, eye: (t: number) => Eye, s: RoomState, o: { body?: Body | null; sticks?: Sticks; pose: (t: number) => Pose; front?: V3; head?: V3; id?: string; extra?: Record<string, number | readonly number[]>; look?: Take['look']; size?: number; line?: number }): Take {
+export function place(c: Ctx, t: number, bodyText: string, eye: (t: number) => Eye, s: RoomState, o: { body?: Body | null; sticks?: Sticks; pose: (t: number) => Pose; front?: V3; head?: V3; id?: string; extra?: Record<string, Val>; look?: Take['look']; size?: number; line?: number }): Take {
   const l = s.lamp ?? LAMP, u = o.head ?? [0, 1, 0];
   return { body: bodyText, u: { ...room(s, o.sticks ?? (o.body ? you(o.body) : null), c.person(o.id ?? 'lamp', o.pose, eye(t), t, { at: [l[0] - u[0] * 0.012, l[1] - u[1] * 0.012, l[2] - u[2] * 0.012], size: o.size ?? 0.165, span: 25, mid: 9.6, head: u, front: o.front ?? [0, 0, 1], line: o.line ?? 2.6 })), ...(o.extra ?? {}) }, eye, look: { focus: len(eye(t).pos, [l[0], l[1], l[2]]), ...o.look } };
 }

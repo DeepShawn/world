@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { Cine, type Take } from '../gfx/cine';
 import { Stage, type Val } from '../gfx/stage';
 import { cross, dot, type Eye, lens, unit, type V3 } from '../gfx/world';
@@ -20,6 +21,11 @@ export class Ctx {
 }
 export interface Options { /** corner terminal */ text?: boolean; only?: string }
 export class Film {
+  /** what is remembered: finished pictures of earlier seconds, taken once; and pictures of another place taken anew for every frame */
+  private small: Cine | null = null; private kept = new Map<string, THREE.WebGLRenderTarget>();
+  private at(t: number): Take { const on = this.shots.filter((s) => s.from <= t && t < s.to), s = on[on.length - 1]; if (!s) throw new Error('nothing to remember at ' + t); return s.take(t, this.c); }
+  memories(times: readonly number[], cols = 4, w = 512, h = 288): Val { const key = times.join() + w; let a = this.kept.get(key); if (!a) { a = new THREE.WebGLRenderTarget(cols * w, Math.ceil(times.length / cols) * h, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: true }); this.kept.set(key, a); (this.small ??= new Cine(this.stage, this.cine)).sheet(a, times.map((t) => () => ({ take: this.at(t), t })), cols, w, h); } return { tex: this.stage.tex(a) }; }
+  view(key: string, t: number, take: () => Take): Val { const H = Math.min(1080, this.stage.main.height), w = Math.round((H * 16) / 9), k = 'view' + key; let a = this.kept.get(k); if (a && a.height !== H) { a.dispose(); a = undefined; } if (!a) { a = new THREE.WebGLRenderTarget(w, H, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false }); this.kept.set(k, a); } (this.small ??= new Cine(this.stage, this.cine)).sheet(a, [() => ({ take: take(), t })], 1, w, H); return { tex: this.stage.tex(a) }; }
   readonly stage: Stage; readonly cine: Cine; readonly shots: readonly Shot[]; overlay: ((s: Stage, t: number) => void) | null = null; private c: Ctx;
   constructor(canvas: HTMLCanvasElement, shots: readonly Shot[]) { this.stage = new Stage(canvas); this.cine = new Cine(this.stage); this.shots = [...shots].sort((a, b) => a.from - b.from); this.c = new Ctx(this); }
   /** Draws second `t` of the song (negative: opening; past the end: ending). The same `t` always gives the same picture. */
