@@ -4,14 +4,14 @@ import { type FaceId, FACES, type Glyph, type Layout, layout, outline, type Poly
 
 /** Everything is laid out on a 1920 × 1080 board and scaled to whatever size is being drawn. */
 export const W = 1920, H = 1080, TAU = Math.PI * 2;
-const F = 20, CAP = 60000, SEG = 0, DISC = 1, GLYPH = 2, BOX = 3, TRI = 4, FIG = 5;
+const F = 20, CAP = 60000, SEG = 0, DISC = 1, GLYPH = 2, BOX = 3, TRI = 4, FIG = 5, PIC = 6;
 
 const VERT = HEAD + /* glsl */ `layout(location=0) in vec2 q; layout(location=1) in vec4 a; layout(location=2) in vec4 b; layout(location=3) in vec4 c; layout(location=4) in vec4 d; layout(location=5) in vec4 e;
 uniform vec3 uV; out vec2 P; out vec2 L; flat out vec4 A; flat out vec4 B; flat out vec4 C; flat out vec4 D; flat out vec4 E;
 void main(){ int k=int(d.x+.5); float px=uV.z; A=a; B=b; C=c; D=d; E=e; L=vec2(0.);
  if(k==0){ vec2 u=a.zw-a.xy; float l=length(u); u=l>1e-5?u/l:vec2(1.,0.); float m=max(b.x,.5*px)+px; P=mix(a.xy-u*m,a.zw+u*m,q.x)+vec2(-u.y,u.x)*(q.y*2.-1.)*m; }
  else if(k==1){ P=a.xy+(q*2.-1.)*(a.z+px); }
- else if(k==4){ vec2 lo=min(min(a.xy,a.zw),b.xy)-px,hi=max(max(a.xy,a.zw),b.xy)+px; P=mix(lo,hi,q); }
+ else if(k==4||k==6){ vec2 lo=min(min(a.xy,a.zw),b.xy)-px,hi=max(max(a.xy,a.zw),b.xy)+px; P=mix(lo,hi,q); }
  else { float s=sin(e.x),co=cos(e.x); vec2 h=a.zw+(k==3?b.z+px:0.); L=(q*2.-1.)*h; P=a.xy+mat2(co,s,-s,co)*L; }
  gl_Position=vec4(P.x/uV.x*2.-1.,1.-P.y/uV.y*2.,0.,1.); }`;
 const FH = HEAD + /* glsl */ `in vec2 P; in vec2 L; flat in vec4 A; flat in vec4 B; flat in vec4 C; flat in vec4 D; flat in vec4 E; uniform vec3 uV; uniform vec4 uClip[8]; uniform vec4 uClipK[8]; uniform sampler2D uFig; uniform vec4 uFigAt; uniform float uFigFlip; out vec4 o;
@@ -31,6 +31,9 @@ const FRAG: string[] = [
  float k=(f&1)==1?sat(a/px+.5):step(0.,a); k*=(f&2)==2?sat(b/px+.5):step(0.,b); k*=(f&4)==4?sat(c/px+.5):step(0.,c); put(k); }`,
   // the figure: contour, inner lines and fill are separate layers of one drawing
   `uniform sampler2D uTex; void main(){ vec2 u=L/A.zw*.5+.5; if(E.y>.5) u.x=1.-u.x; vec4 f=texture(uTex,vec2(u.x,1.-u.y)); float rv=B.w>=1.?1.:smoothstep(B.w+.02,B.w-.02,f.a+(n2(P*.045)-.5)*.10); float edge=B.w>=1.?0.:exp(-abs(f.a-B.w)*34.)*f.b; float k=clip(); float ln=sat(f.r*B.x+f.g*B.y)*rv,fl=f.b*B.z*rv*(1.-ln); float al=C.a*k; float cov=sat(ln+fl+edge*.7)*al; if(cov<=.0005) discard; vec3 c=C.rgb*(ln+edge*.7)+mix(DEEP,C.rgb,E.z)*fl; o=vec4(c*al,cov*(1.-D.y)); }`,
+  // a convex piece of a picture
+  `uniform sampler2D uTex; void main(){ vec2 v0=A.xy,v1=A.zw,v2=B.xy; float s=sign((v1.x-v0.x)*(v2.y-v0.y)-(v1.y-v0.y)*(v2.x-v0.x)),px=uV.z; int f=int(D.z+.5); vec2 e0=v1-v0,e1=v2-v1,e2=v0-v2; float a=s*dot(P-v0,normalize(vec2(-e0.y,e0.x))),b=s*dot(P-v1,normalize(vec2(-e1.y,e1.x))),c=s*dot(P-v2,normalize(vec2(-e2.y,e2.x)));
+ float k=(f&1)==1?sat(a/px+.5):step(0.,a); k*=(f&2)==2?sat(b/px+.5):step(0.,b); k*=(f&4)==4?sat(c/px+.5):step(0.,c); vec2 t=vec2(B.z*P.x+B.w*P.y+E.x,E.y*P.x+E.z*P.y+E.w); vec3 q=texture(uTex,vec2(t.x,1.-t.y)).rgb; float al=C.a*k*clip(); if(al<=.0005) discard; q=(f&8)==8?C.rgb*max(q.r,max(q.g,q.b)):q*C.rgb; o=vec4(q*al,al*(1.-D.y)); }`,
 ];
 
 interface Cell { u0: number; v0: number; u1: number; v1: number; cx: number; cy: number; hw: number; hh: number }
@@ -41,13 +44,15 @@ export interface FigDraw { tex: WebGLTexture; /** centre and half size in board 
 /** A picture handed to a field program. */
 export interface FieldTex { tex: WebGLTexture }
 
+interface Held { px: number; m: number[]; stack: number[][]; mode: number; a: Float32Array; b: Float32Array; fig: FigDraw | null }
+
 export class Gfx {
   /** Uploads one number per pixel, smoothly readable. */
   numbers(w: number, h: number, v: Float32Array): FieldTex { const gl = this.gl, t = gl.createTexture()!, d = new Uint16Array(v.length); for (let i = 0; i < v.length; i++) d[i] = toHalf(v[i]!); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, w, h, 0, gl.RED, gl.HALF_FLOAT, d); for (const [a, b] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, a, b); return { tex: t }; }
   private buf = new Float32Array(CAP * F); private n = 0; private kind = -1; private vbo: WebGLBuffer; private vao: WebGLVertexArrayObject; private prog: WebGLProgram[] = []; private loc: Record<string, WebGLUniformLocation | null>[] = [];
   private atlas: WebGLTexture; private cells = new Map<string, Cell>(); private ax = 1; private ay = 1; private row = 0; private readonly AS = 4096; private cv = document.createElement('canvas');
   private m = [1, 0, 0, 1, 0, 0, 1]; private stack: number[][] = []; private clipMode = 0; private clipA = new Float32Array(32); private clipB = new Float32Array(32);
-  px = 1; drawn = 0; fig: FigDraw | null = null; private fields = new Map<string, { p: WebGLProgram; u: Map<string, WebGLUniformLocation | null> }>(); private figTex: WebGLTexture | null = null; private none: WebGLTexture;
+  px = 1; drawn = 0; fig: FigDraw | null = null; private fields = new Map<string, { p: WebGLProgram; u: Map<string, WebGLUniformLocation | null> }>(); private figTex: WebGLTexture | null = null; private picTex: WebGLTexture | null = null; private none: WebGLTexture;
   constructor(readonly gl: WebGL2RenderingContext) {
     const q = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, q); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW); this.vao = gl.createVertexArray()!; gl.bindVertexArray(this.vao); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     this.vbo = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.bufferData(gl.ARRAY_BUFFER, this.buf.byteLength, gl.STREAM_DRAW); for (let i = 1; i <= 5; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribDivisor(i, 1); } gl.bindVertexArray(null);
@@ -57,10 +62,13 @@ export class Gfx {
   }
   // ---- frame ----
   begin(outW: number): void { this.px = W / outW; this.n = 0; this.kind = -1; this.drawn = 0; this.m = [1, 0, 0, 1, 0, 0, 1]; this.stack = []; this.clipMode = 0; this.fig = null; }
+  /** Sets the state aside while something else is being drawn, and takes it up again. */
+  hold(): Held { this.flush(); return { px: this.px, m: this.m, stack: this.stack, mode: this.clipMode, a: this.clipA.slice(), b: this.clipB.slice(), fig: this.fig }; }
+  resume(h: Held): void { this.flush(); this.px = h.px; this.m = h.m; this.stack = h.stack; this.clipMode = h.mode; this.clipA.set(h.a); this.clipB.set(h.b); this.fig = h.fig; }
   flush(): void {
     if (!this.n) return; const gl = this.gl, k = this.kind, p = this.loc[k]!; gl.useProgram(this.prog[k]!); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.bufferData(gl.ARRAY_BUFFER, this.buf.subarray(0, this.n * F), gl.STREAM_DRAW); for (let i = 0; i < 5; i++) gl.vertexAttribPointer(i + 1, 4, gl.FLOAT, false, F * 4, i * 16);
     gl.uniform3f(p.uV!, W, H, this.px); gl.uniform4fv(p.uClip!, this.clipA); gl.uniform4fv(p.uClipK!, this.clipB); const f = this.fig; gl.uniform4f(p.uFigAt!, f?.x ?? 0, f?.y ?? 0, f?.hw ?? 1, f?.hh ?? 1); gl.uniform1f(p.uFigFlip!, f?.flip ? 1 : 0);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, f?.tex ?? this.none); gl.uniform1i(p.uFig!, 0); if (k === GLYPH) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.atlas); gl.uniform1i(p.uAtlas!, 1); } if (k === FIG) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.figTex ?? this.none); gl.uniform1i(p.uTex!, 1); }
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, f?.tex ?? this.none); gl.uniform1i(p.uFig!, 0); if (k === GLYPH) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.atlas); gl.uniform1i(p.uAtlas!, 1); } if (k === FIG || k === PIC) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, (k === FIG ? this.figTex : this.picTex) ?? this.none); gl.uniform1i(p.uTex!, 1); }
     gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.n); this.drawn += this.n; this.n = 0;
   }
   private slot(kind: number): number { if (kind !== this.kind || this.n >= CAP) { this.flush(); this.kind = kind; } return this.n++ * F; }
@@ -94,6 +102,15 @@ export class Gfx {
   box(x: number, y: number, w: number, h: number, c: Color = 'ice', a = 1, t: { rot?: number; rad?: number; stroke?: number; add?: number } = {}): this { if (a <= 0.001) return this; const o = this.slot(BOX), b = this.buf, s = this.S; b[o] = this.X(x, y); b[o + 1] = this.Y(x, y); b[o + 2] = (w / 2) * s; b[o + 3] = (h / 2) * s; b[o + 4] = 0; b[o + 5] = (t.rad ?? 0) * s; b[o + 6] = (t.stroke ?? 0) / 2; b[o + 7] = 0; b[o + 16] = (t.rot ?? 0) + this.R; this.paint(o, c, a, t.add ?? 0); return this; }
   /** Filled convex polygon. */
   fill(p: Poly, c: Color = 'ice', a = 1, add = 0): this { if (a <= 0.001) return this; const q = p.map(([x, y]) => [this.X(x, y), this.Y(x, y)] as [number, number]), n = q.length; for (let i = 1; i < n - 1; i++) { const o = this.slot(TRI), b = this.buf; b[o] = q[0]![0]; b[o + 1] = q[0]![1]; b[o + 2] = q[i]![0]; b[o + 3] = q[i]![1]; b[o + 4] = q[i + 1]![0]; b[o + 5] = q[i + 1]![1]; b[o + 6] = (i === 1 ? 1 : 0) + 2 + (i === n - 2 ? 4 : 0); this.paint(o, c, a, add); } return this; }
+  // ---- pictures ----
+  /** Draws a convex piece of a picture: `src` are its corners in the picture (0…1, top left first), `dst` the same corners on the board. */
+  piece(t: FieldTex, src: Poly, dst: Poly, o: { a?: number; tint?: Color; /** keep only the brightness, in this colour */ mono?: Color; add?: number } = {}): this {
+    if ((o.a ?? 1) <= 0.001 || src.length < 3) return this; if (this.picTex !== t.tex) { this.flush(); this.picTex = t.tex; } const q = dst.map(([x, y]) => [this.X(x, y), this.Y(x, y)] as [number, number]), n = q.length, det = (i: number, j: number): number => (q[i]![0] - q[0]![0]) * (q[j]![1] - q[0]![1]) - (q[i]![1] - q[0]![1]) * (q[j]![0] - q[0]![0]); let bi = 1, bj = 2, best = 0; for (let i = 1; i < n; i++) for (let j = i + 1; j < n; j++) { const d = Math.abs(det(i, j)); if (d > best) { best = d; bi = i; bj = j; } } if (best < 1e-3) return this;
+    const D = det(bi, bj), ax = q[bi]![0] - q[0]![0], ay = q[bi]![1] - q[0]![1], bx = q[bj]![0] - q[0]![0], by = q[bj]![1] - q[0]![1], map = (k: 0 | 1): [number, number, number] => { const p = src[bi]![k] - src[0]![k], r = src[bj]![k] - src[0]![k], x = (p * by - r * ay) / D, y = (r * ax - p * bx) / D; return [x, y, src[0]![k] - x * q[0]![0] - y * q[0]![1]]; }, U = map(0), V = map(1);
+    for (let i = 1; i < n - 1; i++) { const z = this.slot(PIC), b = this.buf; b[z] = q[0]![0]; b[z + 1] = q[0]![1]; b[z + 2] = q[i]![0]; b[z + 3] = q[i]![1]; b[z + 4] = q[i + 1]![0]; b[z + 5] = q[i + 1]![1]; b[z + 6] = U[0]; b[z + 7] = U[1]; b[z + 16] = U[2]; b[z + 17] = V[0]; b[z + 18] = V[1]; b[z + 19] = V[2]; this.paint(z, o.mono ?? o.tint ?? [1, 1, 1], o.a ?? 1, o.add ?? 0, (i === 1 ? 1 : 0) + 2 + (i === n - 2 ? 4 : 0) + (o.mono ? 8 : 0)); } return this;
+  }
+  /** A whole picture, by centre and width; its height follows the frame's shape. */
+  photo(t: FieldTex, x: number, y: number, w: number, o: { a?: number; tint?: Color; mono?: Color; add?: number; rot?: number; h?: number } = {}): this { const h = o.h ?? (w * H) / W, c = Math.cos(o.rot ?? 0), s = Math.sin(o.rot ?? 0), U: Poly = [[0, 0], [1, 0], [1, 1], [0, 1]]; return this.piece(t, U, U.map(([u, v]) => { const X = (u - 0.5) * w, Y = (v - 0.5) * h; return [x + X * c - Y * s, y + X * s + Y * c] as [number, number]; }), o); }
   // ---- type ----
   private cell(f: FaceId, ch: string): Cell | null {
     const key = f + ch, got = this.cells.get(key); if (got) return got; const o = outline(f, ch); if (!o.path) return null;

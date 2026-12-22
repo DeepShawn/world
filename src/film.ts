@@ -3,7 +3,7 @@ import { type Color, type FigDraw, type Gfx, H, W } from './gfx/exports';
 import { type GlyphMod, type TextOpt } from './gfx/draw';
 import type { Hue } from './gfx/palette';
 import { type FaceId, fitSize, type Glyph, type Layout, layout, type TypeSpec } from './type/font';
-import { type Ease, prog } from './core/ease';
+import { clamp, type Ease, lerp, prog } from './core/ease';
 import { type Rand, stream } from './core/rng';
 import { type Band, energy } from './core/energy';
 import { BEAT, beatNo, FPS, FRAMES, kick } from './core/timeline';
@@ -58,10 +58,16 @@ export class Ctx {
   covered(key: string, pose: (t: number) => Pose, at: number, v: View): (x: number, y: number) => number { const m = this.once('mask ' + key, () => { const s = this.film.stage; s.g.flush(); const q = s.figure.mask(pose, at, v, 512); s.bind(); return q; }); return (x, y) => { const i = Math.floor((((x - v.x) / v.size) * (v.flip ? -1 : 1)) * m.h + m.w / 2), j = Math.floor(((y - v.y) / v.size + 0.5) * m.h); return i < 0 || j < 0 || i >= m.w || j >= m.h ? 0 : m.v[j * m.w + i]!; }; }
   /** Distance from the body's outline as a picture; `box` is where it lies on the board when the figure stands at (x, y). */
   aura(key: string, pose: (t: number) => Pose, at: number, v: View): { tex: FieldTex; box: readonly [number, number, number, number] } { const q = this.once('aura ' + key, () => { const s = this.film.stage; s.g.flush(); const m = s.figure.mask(pose, at, v, 384), d = distance(m); s.bind(); return { tex: s.g.numbers(d.w, d.h, d.v), w: d.w / (d.h / (1 + 2 * d.pad)), h: 1 + 2 * d.pad }; }); return { tex: q.tex, box: [v.x - (q.w * v.size) / 2, v.y - (q.h * v.size) / 2, q.w * v.size, q.h * v.size] }; }
-  figPoints(pose: (t: number) => Pose, v: View, o: { size?: number; share?: number; loose?: number; gain?: number; tint: Color; twist?: readonly [number, number, number, number] }): void { const s = this.film.stage; s.g.flush(); s.figure.points(pose, this.t, v, s.main, s.g.px, { ...o, tint: this.film.rgb(o.tint) }); s.bind(); }
+  /** How far a board point lies outside the body's outline, in board px (negative inside), as it stands in one fixed moment. */
+  away(key: string, pose: (t: number) => Pose, at: number, v: View): (x: number, y: number) => number { const d = this.once('away ' + key, () => { const s = this.film.stage; s.g.flush(); const q = distance(s.figure.mask(pose, at, v, 384)); s.bind(); return q; }), n = d.h / (1 + 2 * d.pad); return (x, y) => { const u = (((x - v.x) / v.size) * (v.flip ? -1 : 1)) * n + d.w / 2 - 0.5, w = ((y - v.y) / v.size) * n + d.h / 2 - 0.5, i = clamp(Math.floor(u), 0, d.w - 2), j = clamp(Math.floor(w), 0, d.h - 2), a = clamp(u - i, 0, 1), b = clamp(w - j, 0, 1), V = d.v, k = j * d.w + i, off = Math.hypot(Math.max(0, -u, u - d.w + 1), Math.max(0, -w, w - d.h + 1)); return (lerp(lerp(V[k]!, V[k + 1]!, a), lerp(V[k + d.w]!, V[k + d.w + 1]!, a), b) + off / n) * v.size; }; }
+  /** A picture of another moment of the film: its own past, taken once and then handled like a photograph. */
+  past(t: number, k = 0.5): FieldTex { return this.film.picture(t, k); }
+  /** Something painted once and then handled like a photograph. */
+  still(key: string, k: number, paint: (g: Gfx) => void): FieldTex { const s = this.film.stage; return s.picture(`${this.shot.id} ${key} ${k}`, k, () => paint(s.g)); }
+  figPoints(pose: (t: number) => Pose, v: View, o: { size?: number; share?: number; loose?: number; gain?: number; tint: Color; twist?: readonly [number, number, number, number] }): void { const s = this.film.stage; s.g.flush(); s.figure.points(pose, this.t, v, s.target, s.g.px, { ...o, tint: this.film.rgb(o.tint) }); s.bind(); }
 }
 
-export interface DrawOptions { /** corner readouts */ hud?: boolean; /** lingering frames */ trails?: boolean; only?: number }
+export interface DrawOptions { /** corner readouts */ hud?: boolean; /** lingering frames */ trails?: boolean; only?: number; /** no sung lines */ bare?: boolean }
 export class Film {
   readonly stage: Stage; lyrics: (LyricLine | null)[] = []; readonly shots: readonly Shot[]; lineFace: FaceId = 's6';
   constructor(canvas: HTMLCanvasElement, shots: readonly Shot[], readonly rgb: (c: Color) => readonly [number, number, number]) { this.stage = new Stage(canvas); this.shots = [...shots].sort((a, b) => a.from - b.from || (a.layer ?? 0) - (b.layer ?? 0) || b.to - a.to); }
@@ -71,11 +77,13 @@ export class Film {
     const n = Math.round(t * FPS), main = this.at(t)[0] ?? this.shots[this.shots.length - 1]!, f = main.look;
     this.stage.frame((back) => this.paint(Math.max(0, t - back / FPS), o, main), { glow: f.glow, grain: f.grain, scan: f.scan ?? 0, trail: o.trails === false || (f.trailAt && (t < f.trailAt[0] || t > f.trailAt[1])) ? 0 : f.trail ?? 0 }, n % FRAMES);
   }
+  /** The film as it looks at second `t`, without readouts or sung lines. */
+  picture(t: number, k: number): FieldTex { return this.stage.picture(`t${t} ${k}`, k, () => this.paint(t, { hud: false, bare: true }, this.at(t)[0]!)); }
   private paint(t: number, o: DrawOptions, main: Shot): void {
     const g = this.stage.g, list = this.at(t).filter((s) => !o.only || s.id === o.only), first = list[0] ?? main, c0 = new Ctx(this, first, t), bk = first.look.black, black = typeof bk === 'function' ? bk(c0) : bk ?? 0;
     g.field('float r=length((p-vec2(960.,540.))/vec2(1180.,760.)); c=vec4(mix(mix(NAVY,DEEP,smoothstep(0.,1.,r)),vec3(0.),K)+(h2(gl_FragCoord.xy)-.5)/255.,1.);', { K: black });
     for (const s of list) { const c = new Ctx(this, s, t); g.clip('none'); s.draw(g, c); g.clip('none'); }
-    for (const s of list) if (s.slot) this.say(g, s, t); if (o.hud !== false) for (const s of list) this.hud(g, new Ctx(this, s, t));
+    if (!o.bare) for (const s of list) if (s.slot) this.say(g, s, t); if (o.hud !== false) for (const s of list) this.hud(g, new Ctx(this, s, t));
   }
   /** Sets the sung line that belongs here, word by word, if the listener has loaded one. */
   private say(g: Gfx, s: Shot, t: number): void {

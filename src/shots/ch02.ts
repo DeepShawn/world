@@ -21,13 +21,14 @@ export const CH02: Shot[] = [
     words: [{ text: CMD, x: 960, y: 590, size: 146, face: 'm6', track: 0, align: 'c', color: 'ice', from: 15.2, gap: 0.045, fade: 0.12 }],
     phases: [{ a: 15.1, b: 15.6, ease: '缓入缓出', what: '经纬球缩成命令里的那个句点' }, { a: 15.2, b: 16.09, ease: '匀速', what: '命令逐字敲出，光标跟随' }, { a: 16.9, b: 17.1, ease: '强缓出', what: '按下回车，整行亮一次' }, { a: 17.05, b: 18.7, ease: '缓入缓出', what: '镜头钻进括号之间，字符从两侧掠过，括号长成环绕画面的两道弧' }],
     hud: { bl: () => 'argc:1 · argv:[me]', br: 'EXEC' }, look: { hues: ['ice', 'cyan'], glow: 0.35, trail: 0.35, trailAt: [17.05, B(10)], curve: '冷静蓝' },
-    spec: { layout: '一行等宽命令水平居中，基线在画面高 54.6%；推进后只剩正中的参数和两侧括号。', body: '命令 18 个字符；句点由经纬球缩成，半径 11 像素；推进结束时两道弧半径 430 像素、线宽 3。', beat: '敲字落在八分音符上；回车落在第 9 小节第一拍。', note: '片名本身就是一条命令，参数只有一个。' },
+    spec: { layout: '一行等宽命令水平居中，基线在画面高 54.6%；推进后只剩正中的参数和两侧括号。', body: '命令 18 个字符；句点由经纬球缩成，半径 11 像素；推进结束时两道弧半径 430 像素、线宽 3。', beat: '敲字落在八分音符上；回车落在第 9 小节第一拍。', note: '歌名本身就是一条命令，参数只有一个。上方的 HALT 是这支片子自己的名字：停机。' },
     take: '经纬球', give: '两道括号弧与中心点',
     draw(g, c) {
       const l = c.layoutOf(0), w = c.shot.words[0]!, dot = l.glyphs[5]!, me = l.glyphs[14]!, dx = 960 + dot.x + ((dot.o.x0 + dot.o.x1) / 2) * l.size, dy = 590 + dot.y + ((dot.o.y0 + dot.o.y1) / 2) * l.size, mx = 960 + me.x + me.o.adv * l.size, my = 590 - 0.27 * l.size, z = c.p(3), k = Math.exp(z * 3.4) - 0, s = c.p(0), hit = c.k(16.9, 16.96) * (1 - c.k(16.96, 17.5));
       const ox = 657, oy = 540, R = lerp(118, 11, s), X = lerp(ox + 0, dx, s), Y = lerp(oy, dy, s); g.push({ ox: mx, oy: my, x: (960 - mx) * z, y: (540 - my) * z, scale: k });
       if (s < 1) { for (let i = 0; i < 9; i++) g.path(ellipse(X, Y, R * Math.abs(Math.cos((i / 9) * Math.PI + c.t * 0.5)), R, 0, 60), 1.3, 'cyan', 0.7 * (1 - s), true); for (let i = 1; i < 8; i++) { const q = Math.cos((i / 8) * Math.PI); g.path(ellipse(X, Y + q * R, R * Math.sqrt(1 - q * q), R * 0.02, 0, 60), 1.3, 'cyan', 0.7 * (1 - s), true); } g.disc(X, Y, R, 'cyan', 0.15 + 0.85 * s); }
       const fade = 1 - c.k(17.9, 18.55, '缓入'); c.word(0, { mod: (q, a) => ({ a: q.i === 5 ? s : q.i === 13 || q.i === 16 ? a * (1 - c.k(17.5, 18.1)) : a * (q.i === 14 || q.i === 15 ? 1 - c.k(17.6, 18.3) : fade), dy: 0, color: q.i === 14 || q.i === 15 || q.i === 13 || q.i === 16 ? 'cyan' : hit > 0.3 ? 'ice' : 'ice' }) }); g.pop();
+      const own = c.k(16.2, 16.6) * (1 - c.k(17.0, 17.25)); g.text('HALT', 960 + l.x0, 372, { size: 60, face: 's6', track: 0.42, align: 'l', color: 'cyan', a: own }); g.text('an unofficial, code-drawn visual', 960 + l.x1, 372, { size: 28, face: 'm4', track: 0, align: 'r', color: 'dim', a: own });
       const n = Math.min(18, Math.floor((c.t - w.from) / w.gap) + 1), end = l.x1 + 960, cx = c.t < 16.1 ? 960 + l.x0 + (n / 18) * l.width + 30 : end + 52; if (z <= 0) { g.box(cx, 590 - 46, 62, 136, 'cyan', c.t < 16.1 || c.t % 0.923 < 0.5 ? 0.95 : 0); if (hit > 0) g.box(960, 706, l.width * c.k(16.9, 17.05), 4, 'ice', hit); }
       const b = c.k(17.35, 18.7, '缓入缓出'); if (b > 0) brackets(g, lerp(60, 430, b), lerp(0.85, 1.05, b), b); g.halo(960, 540, 150, 'cyan', 0.5 * c.k(17.9, 18.5)).disc(960, 540, 6, 'ice', c.k(17.8, 18.3));
     },
