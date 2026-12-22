@@ -1,13 +1,12 @@
 import { type Gfx, TAU } from '../gfx/exports';
 import type { Ctx, Shot } from '../film';
 import { clamp, lerp } from '../core/ease';
-import { alive, P } from '../figure/poses';
+import { alive, P, striding } from '../figure/poses';
 import { blend as between, type Pose } from '../figure/rig';
 import { Cam, ellipse, place, polygon } from '../prims';
 import type { Color } from '../gfx/palette';
 import { layout, type Poly } from '../type/font';
 import { standing } from './ch01';
-import { striding } from './ch03';
 import { shot } from './util';
 
 // Chapter 8: everything built so far closes into one figure, and then one line of it walks away.

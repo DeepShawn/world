@@ -44,3 +44,12 @@ export function blink(t: number): number { const P0 = 3.9, i = Math.floor(t / P0
 /** Slow wander for weightless bodies: roll and pitch in radians. */
 export const drift = (t: number, seed: number, k = 1): V3 => [k * 0.12 * Math.sin(t * 0.7 + seed), k * 0.2 * Math.sin(t * 0.43 + seed * 2), k * 0.1 * Math.sin(t * 0.57 + seed * 3)];
 export { mix, smooth, TAU };
+
+/** One stride of a run in place, u = 0…1; facing +z. */
+export function run(u: number): Pose {
+  const f = u * TAU, leg = (s: 1 | -1): { at: V3; pole: V3; toe: number } => { const a = f + (s > 0 ? 0 : Math.PI), c = Math.cos(a), k = Math.max(0, -Math.sin(a)), back = Math.max(0, -c); return { at: [0.3 * s, 1.05 + 3.4 * k * (0.45 + 0.75 * back) + 0.5 * back * (1 - k), 3.1 * c - 0.7 * k], pole: [0.05 * s, 0.2, 1], toe: 0.25 + 0.65 * back }; };
+  const arm = (s: 1 | -1): HandPose => { const c = -Math.cos(f + (s > 0 ? 0 : Math.PI)); return hand([s * (2.0 - 0.5 * Math.max(0, c)), 10.6 + 1.7 * Math.max(0, c) - 0.5 * Math.max(0, -c), 0.5 + 2.7 * c], [-0.25 * s, 0.25 + 0.5 * c, 0.85], [-s, 0, 0.1], [0.55, 0.6, 0.65, 0.7, 0.72], 0.05, [s * 0.5, -0.4, -1]); };
+  return pose({ pos: [0, 0.32 * Math.cos(2 * f + 0.5), 0], rot: [0.16, -0.10 * Math.cos(f), 0], spine: [0.05, 0, 0], chest: [0.05, 0.26 * Math.cos(f), 0], neck: [-0.05, 0, 0], head: [-0.1, -0.1 * Math.cos(f), 0], L: arm(1), R: arm(-1), legL: leg(1), legR: leg(-1), flow: [0, 0.05 + 0.12 * Math.sin(2 * f), -1], spread: 0.3, wave: 0.24, flare: -0.09, push: [0, -0.65, -0.75], pushAmt: 0.34, ripple: 0.05, knees: 0.5, worry: 0.2 });
+}
+/** One long step, seen from the side. */
+export const striding = pose({ rot: [0.06, 0, 0], chest: [0.04, 0.08, 0], head: [0.02, 0, 0], legL: { at: [0.42, 1.05, 1.5], pole: [0.1, 0, 1], toe: -0.1 }, legR: { at: [-0.42, 1.3, -1.6], pole: [-0.1, 0, 1], toe: 0.6 }, L: { at: [2.5, 9.6, -0.9] }, R: { at: [-2.4, 9.7, 1.5] }, flow: [0, -0.62, -0.78], respond: 0.8, spread: 0.12, wave: 0.1, push: [0, -0.8, -0.6], pushAmt: 0.35 });

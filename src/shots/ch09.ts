@@ -9,7 +9,7 @@ import type { Color } from '../gfx/palette';
 import { layout, type Poly } from '../type/font';
 import { standing } from './ch01';
 
-import { shot } from './util';
+import { shot, soften } from './util';
 
 // Chapter 9: it tries to delete what it remembers, and every check begins to fail.
 const beat = (n: number): number => 0.298 + n * 0.4615385;
@@ -57,7 +57,7 @@ export const CH09: Shot[] = [
       const e = lerp(560, PH / 2, open), my = lerp(540, Y0 + PH / 2, open); if (go < 0.4) for (const s of [-1, 1]) g.line(960 + s * half, my - e, 960 + s * half, my + e, 2.6, 'ice', 1 - go * 2.5); if (go < 0.4) for (const y of [Y0, Y0 + PH]) g.line(960 - half, y, 960 + half, y, 1.4, 'violet', open * (1 - go * 2.5));
       const cells = cutLines(c, 64), r = c.r('fly'), sweep = lerp(-60, W + 60, er); if (crack > 0) cells.forEach((p, i) => { if (p.length < 3) return; const m = thrown(p, i, c.t, r), q = m.q, d = Math.hypot(m.x - 960, m.y - 268), gone = sweep > m.x + m.dx ? 1 : 0, seen = clamp(crack * 1.6 - d / 1100, 0, 1); if (!gone) g.piece(pic, p.map(([a, b]) => [(a - X0) / PW, (b - Y0) / PH] as [number, number]), q, { a: 0.95 }); g.path(q, 1.4, gone ? 'dim' : 'ice', gone ? 0.75 : seen * 0.9, true); });
       if (er > 0 && er < 1) { g.line(sweep, 0, sweep, H, 3, 'cyan', 0.95); g.field('c=vec4(CYAN,.20*smoothstep(-220.,0.,p.x-K));', { K: sweep }, { x: sweep - 220, y: 0, w: 220, h: H, add: 1 }); }
-      const w = c.shot.words[0]!, fit = c.p(4); if (c.t >= w.from - 0.05) { shadeBox(g, 960, 948, 1500, 210, 0.55 * fit); const ink = c.still('ink', 1, (q) => { q.text(w.text, w.x, w.y, { size: w.size, face: 's6', track: w.track!, align: 'c', color: 'ice' }); }), bits = c.once('bits', () => { const z = c.r('bits'); return voronoi(Array.from({ length: 40 }, (_, i) => [200 + 1520 * ((i + z(i)) / 40), 860 + 160 * z(i, 1)] as [number, number]), 190, 852, 1540, 172); }), z = c.r('jump'); bits.forEach((p, i) => { if (p.length < 3) return; const [x, y] = centre(p), k = 1 - fit, q = flung(p, { x, y, dx: (z(i) - 0.5) * 260 * k + (z(i, 3) - 0.5) * 5, dy: (z(i, 1) - 0.5) * 220 * k + (z(i, 4) - 0.5) * 7, rot: (z(i, 2) - 0.5) * 1.6 * k, tip: 0 }); g.piece(ink, p.map(([a, b]) => [a / W, b / H] as [number, number]), q, { a: clamp(fit * 3, 0, 1), add: 1 }); }); }
+      const w = c.shot.words[0]!, fit = c.p(4); if (c.t >= w.from - 0.05) { soften(g, 960, 948, 1500, 210, 0.55 * fit); const ink = c.still('ink', 1, (q) => { q.text(w.text, w.x, w.y, { size: w.size, face: 's6', track: w.track!, align: 'c', color: 'ice' }); }), bits = c.once('bits', () => { const z = c.r('bits'); return voronoi(Array.from({ length: 40 }, (_, i) => [200 + 1520 * ((i + z(i)) / 40), 860 + 160 * z(i, 1)] as [number, number]), 190, 852, 1540, 172); }), z = c.r('jump'); bits.forEach((p, i) => { if (p.length < 3) return; const [x, y] = centre(p), k = 1 - fit, q = flung(p, { x, y, dx: (z(i) - 0.5) * 260 * k + (z(i, 3) - 0.5) * 5, dy: (z(i, 1) - 0.5) * 220 * k + (z(i, 4) - 0.5) * 7, rot: (z(i, 2) - 0.5) * 1.6 * k, tip: 0 }); g.piece(ink, p.map(([a, b]) => [a / W, b / H] as [number, number]), q, { a: clamp(fit * 3, 0, 1), add: 1 }); }); }
     },
   }),
   shot({
@@ -121,7 +121,7 @@ export const CH09: Shot[] = [
       const pics = Object.fromEntries(PAST.map((t, i) => ['T' + i, c.past(t, 0.5)])), self = c.still('self', 0.5, (q) => { q.field('c=vec4(DEEP,1.);'); for (let i = 0; i < 28; i++) { const t = (i / 28) * TAU; q.line(960 + Math.cos(t) * 330, 540 + Math.sin(t) * 330, 960 + Math.cos(t) * 1300, 540 + Math.sin(t) * 1300, 1.6, 'violet', 0, 0.55); } const v = c.fig('n', () => falling, { x: 960, y: 520, size: 1240, span: 28, mid: 10.6, yaw: 1.32, line: 5 }); q.figure(v, { inner: 0.4, fill: 0.7 }); });
       g.push({ ox: 960, oy: 540 }); g.field(DROSTE, { ...pics, SELF: self, K: [fx, fy, arms, go], M: [Math.max(0.002, 1 - crush), 1 + 0.25 * crush, 1.3 + 1.1 * c.beat, 5 + PAST.length + (c.t >= beat(298) ? -100 : 0)] }); g.pop();
       g.push({ ox: fx, oy: fy, scale: size / 900, rot: -0.5 * c.k(beat(294), 140.2, '缓入') }); g.figure(f, { a: 1 - c.k(140.2, 140.35), inner: 0.45, fill: 0.96 }); g.pop(); if (crush > 0.5) g.line(0, 540, W, 540, 3, 'ice', (crush - 0.5) * 2);
-      const w = c.shot.words[0]!, l = c.layoutOf(0), bw = 620, bx = w.x - 24 + bw / 2, a = c.k(135.6, 135.9) * (1 - c.k(140.1, 140.3)); if (a > 0) { shadeBox(g, 960, 936, 1500, 230, 0.9 * a); g.box(bx, 934, bw, 186, 'deep', 0.9 * a, { rad: 4 }).box(bx, 934, bw, 186, 'dim', a, { stroke: 2.4, rad: 4 }); c.word(0, { a, mod: (q, k) => { const over = w.x + q.x + (q.o.x1 * l.size) > w.x - 24 + bw, z = c.t - (w.from + q.i * w.gap); return { a: k, color: over ? 'red' : 'ice', dx: over ? 6 * Math.sin(c.t * 80 + q.i) * c.kick(5) : 0, dy: over ? 26 * (1 - Math.exp(-Math.max(0, z) * 5)) * (q.i - 3) * 0.35 : 0, rot: over ? 0.06 * (q.i - 3) * (1 - Math.exp(-Math.max(0, z) * 5)) : 0 }; } }); }
+      const w = c.shot.words[0]!, l = c.layoutOf(0), bw = 620, bx = w.x - 24 + bw / 2, a = c.k(135.6, 135.9) * (1 - c.k(140.1, 140.3)); if (a > 0) { soften(g, 960, 936, 1500, 230, 0.9 * a); g.box(bx, 934, bw, 186, 'deep', 0.9 * a, { rad: 4 }).box(bx, 934, bw, 186, 'dim', a, { stroke: 2.4, rad: 4 }); c.word(0, { a, mod: (q, k) => { const over = w.x + q.x + (q.o.x1 * l.size) > w.x - 24 + bw, z = c.t - (w.from + q.i * w.gap); return { a: k, color: over ? 'red' : 'ice', dx: over ? 6 * Math.sin(c.t * 80 + q.i) * c.kick(5) : 0, dy: over ? 26 * (1 - Math.exp(-Math.max(0, z) * 5)) * (q.i - 3) * 0.35 : 0, rot: over ? 0.06 * (q.i - 3) * (1 - Math.exp(-Math.max(0, z) * 5)) : 0 }; } }); }
     },
   }),
   shot({
@@ -140,6 +140,5 @@ export const CH09: Shot[] = [
     },
   }),
 ];
-function shadeBox(g: Gfx, x: number, y: number, w: number, h: number, a: number): void { if (a > 0.002) g.field('vec2 d=abs(p-K.xy)-K.zw; float e=length(max(d,0.)); c=vec4(DEEP,A*(1.-smoothstep(0.,90.,e)));', { K: [x, y, w / 2 - 60, h / 2 - 30], A: a }, { x: x - w / 2 - 60, y: y - h / 2 - 70, w: w + 120, h: h + 140 }); }
 function pane2(g: Gfx, x: number, y: number, w: number, h: number, a: number, s: number): void { g.box(x, y, w, h, 'deep', 0.94 * a, { rad: 6 * s }).box(x, y, w, h, 'red', a, { rad: 6 * s, stroke: 2.2 }).box(x, y - h / 2 + 18 * s, w - 4, 34 * s, 'red', 0.3 * a); if (s > 0.25) { for (let i = 0; i < 4; i++) g.box(x - w / 2 + (40 + [150, 210, 120, 180][i]!) * s, y - h / 2 + (100 + i * 60) * s, [300, 420, 240, 360][i]! * s, 12 * s, 'dim', a); } }
 

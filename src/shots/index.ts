@@ -8,5 +8,6 @@ import { CH06 } from './ch06';
 import { CH07 } from './ch07';
 import { CH08 } from './ch08';
 import { CH09 } from './ch09';
+import { CH10 } from './ch10';
 /** Every shot of the film, in order of its number. */
-export const SHOTS: readonly Shot[] = [...CH01, ...CH02, ...CH03, ...CH04, ...CH05, ...CH06, ...CH07, ...CH08, ...CH09];
+export const SHOTS: readonly Shot[] = [...CH01, ...CH02, ...CH03, ...CH04, ...CH05, ...CH06, ...CH07, ...CH08, ...CH09, ...CH10];

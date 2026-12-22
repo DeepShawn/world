@@ -10,28 +10,33 @@ import { BEAT, beatNo, FPS, FRAMES, kick } from './core/timeline';
 import type { Pose } from './figure/rig';
 import type { View } from './figure/figure';
 import { distance, trace } from './figure/trace';
+import { add, caseShape, cross, dot, type Eye, type Lens, lens, onBoard, unit, type V3, wordShape } from './gfx/world';
+import type { Val } from './gfx/stage';
 import type { FieldTex } from './gfx/draw';
 import type { Poly } from './type/font';
 
 /** One stage of a shot's movement, in seconds of the film. Stages may overlap: they are parallel tracks. */
 export interface Phase { a: number; b: number; ease: Ease; what: string }
 /** A key word that becomes an object in the picture. */
-export interface KeyWord extends TypeSpec { text: string; x: number; y: number; color: Hue; /** first letter starts at, delay per letter, time each letter takes */ from: number; gap: number; fade: number; bold?: number; /** size at the end, when the word shrinks or grows */ end?: number; /** why it leaves the 144–300 range */ note?: string }
+export interface KeyWord extends TypeSpec { text: string; x: number; y: number; color: Hue; /** first letter starts at, delay per letter, time each letter takes */ from: number; gap: number; fade: number; bold?: number; /** size at the end, when the word shrinks or grows */ end?: number; /** the word is a solid in space: x, y and size are where it lands when it is read */ space?: boolean; /** why it leaves the 144–300 range */ note?: string }
 /** Where the sung line is set when the listener has loaded a timed lyric file. */
 export interface Slot { lines: readonly [number, number]; x: number; y: number; size: number; align: 'l' | 'c' | 'r'; max: number; color?: Hue }
 export interface Shot {
   id: number; ch: number; from: number; to: number; layer?: number; seed: string; title: string;
   /** which sung lines the shot belongs to (numbers only) and the word it is built on */ anchor: { lines: readonly [number, number] | null; word: string };
   words: readonly KeyWord[]; slot?: Slot; phases: readonly Phase[];
-  hud: { bl: (c: Ctx) => string; br: string };
+  hud: { bl: string | ((c: Ctx) => string); br: string | ((c: Ctx) => string) };
   look: { hues: readonly Hue[]; glow: number; grain: number; scan?: number; /** how much of the two previous frames lingers, and between which seconds */ trail?: number; trailAt?: readonly [number, number]; black?: number | ((c: Ctx) => number); curve: string };
-  spec: { layout: string; body: string; beat: string; note: string };
+  spec: { layout: string; body: string; beat: string; note?: string };
   /** the element taken over from the previous shot, and the one handed to the next */ take: string; give: string;
   draw: (g: Gfx, c: Ctx) => void;
 }
 export interface LyricLine { text: string; start: number; end: number; words?: number[] }
 
 const memory = new Map<string, unknown>();
+/** Things every shot can use, worked out once. */
+const shared = <T>(key: string, make: () => T): T => { let v = memory.get(key) as T | undefined; if (v === undefined) { v = make(); memory.set(key, v); } return v; };
+export { onBoard };
 /** Everything a shot may use: the time, its own seed, the measured beat and loudness. Nothing here remembers the previous frame. */
 export class Ctx {
   readonly u: number; readonly dur: number; readonly beat: number;
@@ -63,7 +68,20 @@ export class Ctx {
   /** A picture of another moment of the film: its own past, taken once and then handled like a photograph. */
   past(t: number, k = 0.5): FieldTex { return this.film.picture(t, k); }
   /** Something painted once and then handled like a photograph. */
+  /** A sheet of figures that every shot can use. */
+  strip(key: string, paint: (g: Gfx, fig: (id: string, pose: (t: number) => Pose, v: View) => FigDraw) => void): FieldTex { const s = this.film.stage; return s.picture('strip ' + key, 2, () => paint(s.g, (id, pose, v) => this.fig('strip ' + id, pose, v, { at: 0 }))); }
   still(key: string, k: number, paint: (g: Gfx) => void): FieldTex { const s = this.film.stage; return s.picture(`${this.shot.id} ${key} ${k}`, k, () => paint(s.g)); }
+  /** A space to fly through. `eye` gives the camera for any second, so that what rushes past is streaked the way a shutter would. */
+  space(body: string, u: Record<string, Val>, eye: (t: number) => Eye, o: { a?: number; /** 1 = half a frame open */ blur?: number; most?: number; detail?: number } = {}): Lens { const s = this.film.stage, now = lens(eye(this.t)); s.g.flush(); s.space(body, u, now, lens(eye(this.t - 1 / 120)), { ...o, seed: Math.round(this.t * FPS) % 997 }); return now; }
+  /** A word as a solid: its distance picture and its size in em. */
+  solid(text: string, face: FaceId = 's6', track = 0.02, res = 110): { tex: FieldTex; box: readonly [number, number] } { return shared(`solid ${text} ${face} ${track} ${res}`, () => { const m = wordShape(text, face, track, res); return { tex: this.film.stage.g.numbers(m.w, m.h, m.v), box: m.box }; }); }
+  /** The type case: 64 signs that buildings, walls and numbers are made of. */
+  case(chars: string): FieldTex { return shared('case ' + chars, () => { const m = caseShape(chars); return this.film.stage.g.numbers(m.w, m.h, m.v); }); }
+  /** The person standing somewhere in space, seen from `l`: what a scene needs to draw, hide and mirror the outline. `size`: metres for 20 units of the body, which is 17 units tall. */
+  figure3(id: string, pose: (t: number) => Pose, l: Lens, o: { at: V3; size: number; /** where the front and the head point to */ front?: V3; head?: V3; span?: number; mid?: number; line?: number; t?: number; most?: number }): { FG: FieldTex; Fp: number[]; Fx: V3; Fy: V3 } {
+    const U = unit(o.head ?? [0, 1, 0]), F0 = o.front ?? [0, 0, 1], F = unit(add(F0, U, -dot(F0, U))), R = cross(U, F), V = unit(add(l.o, o.at, -1)), up = dot(V, U), yaw = Math.atan2(dot(V, R), dot(V, F)), pitch = Math.asin(clamp(up, -1, 1)), span = o.span ?? 20, m = (o.size * span) / 20, X = Math.abs(up) > 0.9995 ? R : unit(cross(U, V)), Y = cross(V, X), d = Math.max(0.05, dot(add(o.at, l.o, -1), l.z)), px = clamp((m * 540 * l.f) / d, 60, o.most ?? 1500), f = this.fig(id, pose, { x: 0, y: 0, size: px, span, mid: o.mid ?? 9, yaw, pitch, line: o.line ?? 2.6 }, { at: o.t ?? this.t });
+    return { FG: { tex: f.tex }, Fp: [...o.at, m], Fx: X, Fy: Y };
+  }
   figPoints(pose: (t: number) => Pose, v: View, o: { size?: number; share?: number; loose?: number; gain?: number; tint: Color; twist?: readonly [number, number, number, number] }): void { const s = this.film.stage; s.g.flush(); s.figure.points(pose, this.t, v, s.target, s.g.px, { ...o, tint: this.film.rgb(o.tint) }); s.bind(); }
 }
 
@@ -90,7 +108,7 @@ export class Film {
     const q = s.slot!; for (let i = q.lines[0]; i <= q.lines[1]; i++) { const l = this.lyrics[i]; if (!l || t < l.start - 0.02 || t > Math.min(s.to, Math.max(l.end + 0.5, this.lyrics[i + 1]?.start ?? l.end + 0.5))) continue; const spec: TypeSpec = { size: q.size, face: this.lineFace, track: 0.02, align: q.align, base: 'base' }, size = fitSize(l.text, q.max, spec), y = layout(l.text, { ...spec, size }), parts = l.text.split(' '), out = prog(t, Math.min(s.to, Math.max(l.end + 0.5, this.lyrics[i + 1]?.start ?? l.end + 0.5)) - 0.16, Math.min(s.to, this.lyrics[i + 1]?.start ?? l.end + 0.5), '缓入'); let at = 0; const start: number[] = []; parts.forEach((p, k) => { for (let j = 0; j <= p.length; j++) start[at + j] = (l.words?.[k] ?? l.start + ((l.end - l.start) * k) / parts.length) + Math.min(0.12, j * 0.012); at += p.length + 1; }); g.type(y, q.x, q.y, { color: q.color ?? 'ice', per: (c) => { const k = prog(t, start[c.i] ?? l.start, (start[c.i] ?? l.start) + 0.22, '缓出'); return { a: k * (1 - out), dy: (1 - k) * size * 0.14 }; } }); }
   }
   private hud(g: Gfx, c: Ctx): void {
-    if (c.shot.layer) return; const a = 0.6, s = 16, X = 64, Y = 56, m = { size: s, face: 'm4' as FaceId, track: 0.04, color: 'dim' as Hue, a }; g.text(`T+${c.t.toFixed(2)}s`, X, Y, { ...m, align: 'l' }); g.text(`ch${String(c.shot.ch).padStart(2, '0')}/12`, W - X, Y, { ...m, align: 'r' }); const bl = c.shot.hud.bl(c); if (bl) g.text(bl, X, H - Y + s * 0.73, { ...m, align: 'l' }); if (c.shot.hud.br) g.text(c.shot.hud.br, W - X, H - Y + s * 0.73, { ...m, align: 'r' });
+    if (c.shot.layer) return; const say = (v: string | ((c: Ctx) => string)): string => (typeof v === 'string' ? v : v(c)), a = 0.6, s = 16, X = 64, Y = 56, m = { size: s, face: 'm4' as FaceId, track: 0.04, color: 'dim' as Hue, a }; g.text(`T+${c.t.toFixed(2)}s`, X, Y, { ...m, align: 'l' }); g.text(`ch${String(c.shot.ch).padStart(2, '0')}/12`, W - X, Y, { ...m, align: 'r' }); const bl = say(c.shot.hud.bl); if (bl) g.text(bl, X, H - Y + s * 0.73, { ...m, align: 'l' }); if (c.shot.hud.br) g.text(say(c.shot.hud.br), W - X, H - Y + s * 0.73, { ...m, align: 'r' });
   }
 }
 export { BEAT };
