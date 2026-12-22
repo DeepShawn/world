@@ -1,8 +1,8 @@
 {
-  "name": "verso-mv",
+  "name": "world-execute-ttft",
   "version": "1.0.0",
   "private": true,
-  "description": "VERSO / 纸背 — an unofficial, fully code-drawn music video for Mili's \"world.execute(me);\"",
+  "description": "Time to First Token / 首字延迟 — an unofficial, fully code-drawn music video for Mili's \"world.execute(me);\"",
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "engines": {
@@ -13,7 +13,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "shot": "node tools/shot.mjs",
+    "render": "node tools/render.mjs"
   },
   "dependencies": {
     "mediabunny": "^1.66.8",
