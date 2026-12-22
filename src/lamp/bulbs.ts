@@ -23,5 +23,5 @@ vec4 scene(vec3 ro,vec3 rd){ vec3 c=vec3(.0045,.005,.010)+vec3(.006,.004,.004)*(
   field(ro,rd,X,Y,A,0.,30,lampT,c,T,nt,done); field(ro,rd,X,Y,B,71.,26,lampT,c,T,nt,done);
   if(!done){ float tl=60.; vec3 cc=vec3(0.); lamp(ro,rd,La.xyz+vec3(0.,1.6,0.),cc,tl); c+=T*cc; if(tl<59.) nt=tl; }
   for(int k=0;k<6;k++){ if(Rg[k].w<-.5) continue; vec3 C=Rg[k].xyz; float tc=dot(C-ro,rd); if(tc<.05) continue; vec3 q=ro+rd*tc-C; vec2 w=vec2(dot(q,X),dot(q,Y)); float m=dot(w,w),px=tc/(540.*Cf)*uV.z; if(m<.09||w.y>0.&&abs(w.x)<.02){ vec4 f=mini(w,Rg[k].w,px,float(k),C-La.xyz,tc); c=c*(1.-f.a*.9)+f.rgb; if(f.a>.5) nt=min(nt,tc); } float g=max(0.,1.-m/(.8*.8)); c+=hot(mix(.3,1.,Rg[k].w))*Rg[k].w*(.0020/(m+.004))*g*g; }
-  { vec3 k=ro-La.xyz; float b=dot(k,rd),h=sqrt(max(dot(k,k)-b*b,.0045)); c+=hot(Li.y)*Li.x*Li.z*(atan((b+30.)/h)-atan(b/h))/h; } return vec4(c,nt); }
+  { vec3 k=ro-La.xyz; float b=dot(k,rd),h=sqrt(max(dot(k,k)-b*b,.0045)); c+=hot(Li.y)*Li.x*Li.z*inAir(b,30.,h); } return vec4(c,nt); }
 `;

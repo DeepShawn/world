@@ -56,7 +56,7 @@ vec3 light(vec3 p,vec3 n,vec3 rd,vec4 m,float t,float obj){
   if(Dr.z>.0&&p.y<.05){ vec2 q2=vec2(p.x-1.675,p.z+2.2); float g=smoothstep(.44,.38,abs(q2.x))*exp(-q2.y*7.)*(1.-Ft.z*(smoothstep(.07,.04,abs(q2.x-Ft.x-.02*q2.y))+smoothstep(.07,.04,abs(q2.x-Ft.y-.02*q2.y)))); c+=m.rgb*Dr.z*vec3(1.,.82,.6)*g; }
   return c+m.rgb*NIGHT*.012*ao; }
 /** glow of a lamp in slightly hazy air, seen along the ray up to T */
-vec3 air(vec3 ro,vec3 rd,float T){ vec3 q=ro-La.xyz; float b=dot(q,rd),h=sqrt(max(dot(q,q)-b*b,.0045)); return hot(Li.y)/max(hot(1.).r,.1)*Li.x*Li.z*(atan((b+min(T,Li.w))/h)-atan(b/h))/h; }
+vec3 air(vec3 ro,vec3 rd,float T){ vec3 q=ro-La.xyz; float b=dot(q,rd),h=sqrt(max(dot(q,q)-b*b,.0045)); return hot(Li.y)/max(hot(1.).r,.1)*Li.x*Li.z*inAir(b,min(T,Li.w),h); }
 vec3 env(vec3 r){ vec3 k=(sign(r)*vec3(RM.x,RM.y*.5,RM.z)-(La.xyz-vec3(0.,RM.y*.5,0.)))/(sign(r)*max(abs(r),vec3(1e-3))); float W=min(k.x,min(k.y,k.z)); vec3 p=La.xyz+r*W; vec3 c=(p.y<.93?vec3(.17,.20,.15):vec3(.60,.52,.40))*(p.y<.02?.5:1.)*hot(Li.y)/max(hot(1.).r,.1)*Li.x*.8/(W*W+.3); if(p.x<-2.59) c+=smoothstep(.86,.80,abs(p.z))*smoothstep(.60,.55,abs(p.y-1.55))*smoothstep(.015,.03,abs(p.z))*smoothstep(.015,.03,abs(p.y-1.75))*mix(vec3(.05,.08,.17)*(1.+3.*Wi.w),vec3(2.2,2.5,3.),Sk.x); if(p.z<-2.19) c+=smoothstep(.44,.40,abs(p.x-1.675))*step(p.y,2.04)*Dr.y*sin(clamp(Dr.x,0.,1.57))*vec3(1.,.83,.62)*.9; return c+NIGHT*.012; }
 vec4 scene(vec3 ro,vec3 rd){
   vec3 inv=1./rd,k=(sign(rd)*vec3(RM.x,RM.y*.5,RM.z)-(ro-vec3(0.,RM.y*.5,0.)))*inv; float W=min(k.x,min(k.y,k.z)),id,t=march(ro,rd,W,id); vec3 p=ro+rd*t,c,n; vec4 m; float obj=step(.5,id);

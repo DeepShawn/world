@@ -10,7 +10,7 @@ export const MIRROR = LIGHT + SHADE + WIRE + 'vec3 env(vec3 r){ return WARMTH*Li
 vec3 turn(vec4 q,vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
 int mcell(vec2 a){ float b=1e3; int k=0; for(int i=0;i<${PIECES};i++){ vec2 e=a-Ms[i]; float d=dot(e,e); if(d<b){ b=d; k=i; } } return k; }
 float medge(vec2 a,int k){ float b=min(${MIRROR_HALF[0]}-abs(a.x),${MIRROR_HALF[1]}-abs(a.y)); vec2 s=Ms[k]; for(int i=0;i<${PIECES};i++){ if(i==k) continue; vec2 e=Ms[i]; b=min(b,dot(.5*(s+e)-a,normalize(e-s))); } return b; }
-vec4 scene(vec3 ro,vec3 rd){ float t=80.; vec3 L=La.xyz,c=vec3(.010,.009,.012)*(.6+.4*rd.y); { vec3 k=ro-L; float b=dot(k,rd),h=sqrt(max(dot(k,k)-b*b,.0045)); c+=WARMTH*Li.x*Li.z*(atan((b+t)/h)-atan(b/h))/h; }
+vec4 scene(vec3 ro,vec3 rd){ float t=80.; vec3 L=La.xyz,c=vec3(.010,.009,.012)*(.6+.4*rd.y); { vec3 k=ro-L; float b=dot(k,rd),h=sqrt(max(dot(k,k)-b*b,.0045)); c+=WARMTH*Li.x*Li.z*inAir(b,t,h); }
   float near=1e3; int hit=-1; vec2 A=vec2(0.); vec3 N=vec3(0.); float E=0.; bool front=true;
   for(int i=0;i<${PIECES};i++){ vec4 q=Mq[i],iq=vec4(-q.xyz,q.w); vec3 o=turn(iq,ro-Mp[i].xyz),d=turn(iq,rd); float u=-o.z/(abs(d.z)<1e-5?1e-5:d.z); if(u<.03||u>near) continue; vec2 w=o.xy+d.xy*u; if(dot(w,w)>.13) continue; vec2 a=w+Ms[i]; if(abs(a.x)>${MIRROR_HALF[0]}||abs(a.y)>${MIRROR_HALF[1]}||mcell(a)!=i) continue; near=u; hit=i; A=a; E=medge(a,i); front=d.z<0.; N=turn(q,vec3(0.,0.,d.z<0.?1.:-1.)); }
   if(hit>=0){ t=near; vec3 p=ro+rd*t,l=L-p; float D=dot(l,l); vec3 r=reflect(rd,N); float px=t/(540.*Cf)*uV.z,g=pow(max(dot(r,normalize(l)),0.),160.),F=.06+.94*pow(1.-abs(dot(rd,N)),5.); vec3 m=vec3(.006,.007,.010);
@@ -37,5 +37,5 @@ vec4 scene(vec3 ro,vec3 rd){ vec3 c=clouds(rd)+vec3(.80,.86,1.)*fork(rd,St.w,flo
   // rain, streaking out of the point we are heading for
   { vec2 s=vec2(rd.x,rd.y+.05)/max(rd.z,.05); if(rd.z>.05){ float r=length(s),a=atan(s.y,s.x); for(int k=0;k<3;k++){ float f=float(k),w=90.+70.*f,i=floor(a/TAU*w),h=h2(vec2(i,f+3.)),u=fract(log(r+.002)*.55-St.x*(1.5+.5*h)+h*7.); float ln=smoothstep(.5,.15,abs(fract(a/TAU*w)-.5))*smoothstep(.0,.1,u)*smoothstep(.34,.1,u); c+=(vec3(.018,.022,.034)+flash*.10+hot(1.)*.10*exp(-r*3.))*ln*step(.62,h)*smoothstep(.06,.7,r); } } }
   // the one who runs
-  { vec3 k=ro-G; float b=dot(k,rd),h=sqrt(max(dot(k,k)-b*b,.02)); c+=hot(1.)*.020*(atan((b+t)/h)-atan(b/h))/h; } float T; vec4 p=person(ro,rd,T); if(T<t){ c+=hot(1.02)*Pe.y*(p.r+p.g*.35)+hot(.9)*Pe.w*p.b; if(p.r>.3) t=T; } return vec4(c,t>=far?-far:t); }
+  { vec3 k=ro-G; float b=dot(k,rd),h=sqrt(max(dot(k,k)-b*b,.02)); c+=hot(1.)*.020*inAir(b,t,h); } float T; vec4 p=person(ro,rd,T); if(T<t){ c+=hot(1.02)*Pe.y*(p.r+p.g*.35)+hot(.9)*Pe.w*p.b; if(p.r>.3) t=T; } return vec4(c,t>=far?-far:t); }
 `;

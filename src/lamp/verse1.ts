@@ -42,7 +42,7 @@ float soft(vec3 p,vec3 l,float R){ vec3 d=l-p; float D=length(d),s=1.,t=.03,w=R/
 vec4 scene(vec3 ro,vec3 rd){ float t=.02,id=0.; for(int i=0;i<130;i++){ vec3 p=ro+rd*t; float g=gap(p),s=seat(p),d=min(g,s); if(d<.0008*t+.0006){ id=s<g?2.:1.; break; } t+=d; if(t>70.) break; } if(id<.5&&t<60.) id=1.; vec3 c,wm=WARMTH,sky=mix(vec3(.020,.026,.050),NIGHT*.035,smoothstep(0.,.5,rd.y)); { float b=dot(La.xyz-ro,rd); }
   if(id>0.){ vec3 p=ro+rd*t,n; vec4 m; if(id<1.5){ float e=.004+.001*t; n=normalize(vec3(hz(p.xz-vec2(e,0.))-hz(p.xz+vec2(e,0.)),2.*e,hz(p.xz-vec2(0.,e))-hz(p.xz+vec2(0.,e)))); m=vec4(planks(p.xz*vec2(.62,.62)),.6); } else { n=vec3(0.); for(int i=0;i<4;i++){ vec3 k=vec3(float(((i+3)>>1)&1),float((i>>1)&1),float(i&1))*2.-1.; n+=k*seat(p+k*.0015); } n=normalize(n); m=vec4(.26,.12,.06,.6); }
     vec3 l=La.xyz-p; float dd=dot(l,l); l/=sqrt(dd); float nl=dot(n,l),sh=0.; if(nl>0.){ sh=you(p,La.xyz,La.w); if(sh>0.) sh*=soft(p+n*.006,La.xyz,La.w); } vec3 h=normalize(l-rd); float e=mix(12.,200.,m.a*m.a); c=(m.rgb*max(nl,0.)+m.a*m.a*(e+8.)*.014*pow(max(dot(n,h),0.),e)*max(nl,0.))*wm*Li.x*5.5/(1.+dd*.10)*sh+m.rgb*(wm*.030*Li.x/(1.+dd*.02)+NIGHT*.10*(.6+.4*n.y)); c=mix(c,sky,1.-exp(-t*.022)); } else { c=sky; t=70.; }
-  lamp(ro,rd,La.xyz+vec3(0.,9.,0.),c,t); { vec3 q=ro-La.xyz; float b=dot(q,rd),h=sqrt(max(dot(q,q)-b*b,.0045)); c+=wm*Li.x*Li.z*(atan((b+t)/h)-atan(b/h))/h; } return vec4(c,t); }
+  lamp(ro,rd,La.xyz+vec3(0.,9.,0.),c,t); { vec3 q=ro-La.xyz; float b=dot(q,rd),h=sqrt(max(dot(q,q)-b*b,.0045)); c+=wm*Li.x*Li.z*inAir(b,t,h); } return vec4(c,t); }
 `;
 /** A corridor of the same house that has no end but one: the shadow. */
 export const HALL = LIGHT + SHADE + PLANKS + /* glsl */ `

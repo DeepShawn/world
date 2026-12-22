@@ -18,7 +18,7 @@ export function inRoom(c: Ctx, t: number, eye: (t: number) => Eye, s: RoomState,
 /** The same attitudes with hair and dress hanging quietly, as inside a bulb. */
 const calm = (p: Pose, d: Partial<Pose> = {}): Pose => ({ ...p, flow: [0, -1, -0.12], spread: 0.1, wave: 0.12, ...d });
 export const Q = { curl: calm(P.curl), rise: calm(P.rise), float: calm(P.float), stand: calm(P.stand), reach: calm(P.reach), palm: calm(P.palm), press: calm(P.press), nap: calm(P.nap), beside: calm(P.beside), read: calm(P.read, { book: 0 }) };
-const asleep = (t: number): Pose => alive(Q.curl, t, 0.6), wake = (t: number): Pose => alive(act([[2.7, Q.curl], [3.9, Q.rise], [4.8, Q.float], [6.6, Q.stand]], t), t);
+const asleep = (t: number): Pose => alive(Q.nap, t, 0.6), wake = (t: number): Pose => alive(act([[2.7, Q.nap], [3.7, Q.nap], [4.5, Q.float], [6.6, Q.stand]], t), t);
 const OFF = [0, 0, 0.004, 99] as const, DARK = [0, 0, 1, 0] as const;
 
 // the door
