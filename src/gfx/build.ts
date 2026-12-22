@@ -13,8 +13,9 @@ export interface Vtx {
   /** pushes the toon terminator: >0 brighter, <0 into shade */ bias?: number;
   /** two bones and the weight of the first */ bone?: [number, number, number];
   /** how the vertex is moved by the solver */ dyn?: Dyn;
+  /** where a strand, panel or finger is attached (rest pose) */ root?: V3;
 }
-export const enum DynKind { Rigid = 0, Hair = 1, Skirt = 2, Dangle = 3 }
+export const enum DynKind { Rigid = 0, /** hair and ribbons: bend from their root toward the air flow */ Strand = 1, /** cloth hanging from the waist */ Skirt = 2, Finger = 3 }
 export interface Dyn { kind: DynKind; /** 0 at the root, 1 at the free end */ s: number; /** per-strand phase */ ph: number; /** wind amplitude */ amp?: number; /** extra free swing for hanging ornaments */ swing?: number }
 
 export interface GridPoint { p: V3; /** overrides the computed normal */ n?: V3; uv?: [number, number]; /** distance to the nearest free border, in units (draws an ink edge) */ edge?: number; v?: Partial<Vtx>; }
@@ -22,7 +23,7 @@ export interface GridPoint { p: V3; /** overrides the computed normal */ n?: V3;
 /** Collects indexed triangles with every attribute the toon shader needs. */
 export class Builder {
   private pos: number[] = []; private nor: number[] = []; private uv: number[] = [];
-  private col: number[] = []; private bck: number[] = []; private mis: number[] = []; private bon: number[] = []; private dyn: number[] = [];
+  private col: number[] = []; private bck: number[] = []; private mis: number[] = []; private bon: number[] = []; private dyn: number[] = []; private roo: number[] = [];
   private idx: number[] = [];
   /** current transform applied to everything that is added */
   xf: THREE.Matrix4 | null = null;
@@ -40,7 +41,7 @@ export class Builder {
     this.bck.push((k >> 16) & 255, (k >> 8) & 255, k & 255, v.pat ?? 0);
     this.mis.push(v.ink ?? 1, v.bias ?? 0, edge, 0);
     this.bon.push(b[0], b[1], b[2], d ? d.kind : 0);
-    this.dyn.push(d ? d.s : 0, d ? d.ph : 0, d ? d.amp ?? 1 : 0, d ? d.swing ?? 0 : 0);
+    this.dyn.push(d ? d.s : 0, d ? d.ph : 0, d ? d.amp ?? 1 : 0, d ? d.swing ?? 0 : 0); this.roo.push(...(v.root ?? [0, 0, 0]));
     return i;
   }
 
@@ -64,7 +65,7 @@ export class Builder {
     const w = nu + 1;
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
       const a = start + j * w + i, b = a + 1, c = a + w, d = c + 1;
-      if (o.flip) this.idx.push(a, c, b, b, c, d); else this.idx.push(a, b, c, b, d, c);
+      if (o.flip) this.idx.push(a, b, c, b, d, c); else this.idx.push(a, c, b, b, c, d);
     }
   }
 
@@ -85,7 +86,7 @@ export class Builder {
       const lift = o.ridge ? 1 + o.ridge * Math.max(0, sy) ** 3 : 1;
       const p = add(P[j]!, add(mul(a, cx * w), mul(b, sy * h * lift)));
       return { p, uv: [u, v * (o.uvLen ?? 1)], v: o.dyn ? { dyn: o.dyn(v) } : undefined };
-    }, base, { wrapU: true });
+    }, base, { wrapU: true, flip: true });
   }
 
   ellipsoid(c: V3, r: V3, nu: number, nv: number, base: Vtx): void {
@@ -112,9 +113,9 @@ export class Builder {
   }
 
   /** The emblem: layered petals around an oval stone, facing +z before `m` is applied. */
-  flower(m: THREE.Matrix4, R: number, o: { petals?: number; col: number; core: number; bone?: Vtx['bone']; dyn?: Dyn; ink?: number }): void {
+  flower(m: THREE.Matrix4, R: number, o: { petals?: number; col: number; core: number; bone?: Vtx['bone']; dyn?: Dyn; root?: V3; ink?: number }): void {
     const keep = this.xf; this.xf = keep ? keep.clone().multiply(m) : m;
-    const N = o.petals ?? 14, v: Vtx = { mat: Mat.Leather, col: o.col, bone: o.bone, dyn: o.dyn, ink: o.ink ?? 0.8 };
+    const N = o.petals ?? 14, v: Vtx = { mat: Mat.Leather, col: o.col, bone: o.bone, dyn: o.dyn, root: o.root, ink: o.ink ?? 0.8 };
     for (let ring = 0; ring < 2; ring++) for (let i = 0; i < N; i++) {
       const a = ((i + ring * 0.5) / N) * TAU, L = R * (ring ? 0.8 : 1) * (0.94 + 0.12 * hash1(i * 5 + ring)), W = (R * 2.35) / N, z = ring * R * 0.1;
       const d: V3 = [Math.sin(a), Math.cos(a), 0], e: V3 = [d[1], -d[0], 0];
@@ -122,8 +123,8 @@ export class Builder {
         const s = Math.sin(Math.PI * (0.08 + 0.92 * t) ** 0.9) ** 0.75, x = (u - 0.5) * 2, w = W * 0.5 * s;
         const h = z + R * (0.05 + 0.13 * Math.sqrt(Math.max(0, 1 - x * x)) * s + 0.08 * t * t);
         const q = add(mul(d, R * 0.14 + (L - R * 0.14) * t), mul(e, x * w));
-        return { p: [q[0], q[1], h], uv: [u, t], edge: (1 - Math.abs(x)) * w + 0.0001 + (t > 0.97 ? 0 : 0) };
-      }, v);
+        return { p: [q[0], q[1], h], uv: [u, t], edge: (1 - Math.abs(x)) * w + 0.0001 };
+      }, v, { flip: true });
     }
     this.ellipsoid([0, 0, R * 0.2], [R * 0.2, R * 0.24, R * 0.13], 12, 8, { ...v, mat: Mat.Metal, col: o.core });
     this.xf = keep;
@@ -149,11 +150,17 @@ export class Builder {
     }, { ...v, mat: Mat.Cloth, pat: 9 }, { wrapU: true });
   }
 
+  /** A strip between two edges, e.g. ribbons and flat cloth. a(v), b(v) are the two borders. */
+  strip(nu: number, nv: number, a: (v: number) => V3, b: (v: number) => V3, base: Vtx, o: { bulge?: (u: number, v: number) => V3; v?: (u: number, v: number) => Partial<Vtx>; uv?: (u: number, v: number) => [number, number]; trim?: boolean } = {}): void {
+    const L = len(sub(a(0), a(1))) || 1;
+    this.grid(nu, nv, (u, v) => { const p = a(v), q = b(v), w = len(sub(p, q)); let r: V3 = [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u]; if (o.bulge) r = add(r, o.bulge(u, v)); return { p: r, uv: o.uv?.(u, v) ?? [u, v], edge: o.trim ? Math.min(Math.min(u, 1 - u) * w, (1 - v) * L) : undefined, v: o.v?.(u, v) }; }, base);
+  }
+
   geometry(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry(), f = (a: number[], n: number): THREE.BufferAttribute => new THREE.BufferAttribute(new Float32Array(a), n);
     g.setAttribute('position', f(this.pos, 3)); g.setAttribute('normal', f(this.nor, 3)); g.setAttribute('uv', f(this.uv, 2));
     g.setAttribute('aCol', new THREE.BufferAttribute(new Uint8Array(this.col), 4)); g.setAttribute('aBack', new THREE.BufferAttribute(new Uint8Array(this.bck), 4));
-    g.setAttribute('aMisc', f(this.mis, 4)); g.setAttribute('aBone', f(this.bon, 4)); g.setAttribute('aDyn', f(this.dyn, 4));
+    g.setAttribute('aMisc', f(this.mis, 4)); g.setAttribute('aBone', f(this.bon, 4)); g.setAttribute('aDyn', f(this.dyn, 4)); g.setAttribute('aRoot', f(this.roo, 3));
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(this.idx), 1));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 8, 0), 14);
     return g;
