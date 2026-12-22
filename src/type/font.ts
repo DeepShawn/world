@@ -1,17 +1,19 @@
 // Text from outline data. Positions come from the measured bounds of each glyph, never from font-wide ascent guesses.
 import geist from './geist.json';
 import mono from './mono.json';
+import han from './han.json';
 
 interface FaceData { cap: number; x: number; asc: number; desc: number; g: Record<string, [number, string]>; k: Record<string, number> }
-export type FaceId = 's6' | 's3' | 'm4' | 'm6';
+export type FaceId = 's6' | 's3' | 'm4' | 'm6' | 'h4';
 /** Geist SemiBold and Light for words, JetBrains Mono Regular and SemiBold for code. */
 export const FACES: Record<FaceId, { data: FaceData; res: number; name: string }> = {
   s6: { data: (geist as unknown as Record<string, FaceData>)['600']!, res: 224, name: 'Geist 600' }, s3: { data: (geist as unknown as Record<string, FaceData>)['300']!, res: 192, name: 'Geist 300' },
   m4: { data: (mono as unknown as Record<string, FaceData>)['400']!, res: 112, name: 'JetBrains Mono 400' }, m6: { data: (mono as unknown as Record<string, FaceData>)['600']!, res: 128, name: 'JetBrains Mono 600' },
+  h4: { data: (han as unknown as Record<string, FaceData>)['400']!, res: 256, name: 'Noto Serif SC 400' },
 };
 /** The face that really holds a character: Geist has no Greek or logic signs, so those come from the bundled mono face. */
-export const faceFor = (f: FaceId, ch: string): FaceId => (FACES[f].data.g[ch] ? f : f === 's6' || f === 'm6' ? 'm6' : 'm4');
-export const hasGlyph = (ch: string): boolean => ch === ' ' || !!FACES.m4.data.g[ch] || !!FACES.s6.data.g[ch];
+export const faceFor = (f: FaceId, ch: string): FaceId => (FACES[f].data.g[ch] ? f : FACES.h4.data.g[ch] ? 'h4' : f === 's6' || f === 'm6' ? 'm6' : 'm4');
+export const hasGlyph = (ch: string): boolean => ch === ' ' || !!FACES.m4.data.g[ch] || !!FACES.s6.data.g[ch] || !!FACES.h4.data.g[ch];
 
 export type Poly = [number, number][];
 export interface Outline { adv: number; polys: Poly[]; x0: number; y0: number; x1: number; y1: number; path: string }

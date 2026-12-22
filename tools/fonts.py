@@ -1,7 +1,7 @@
 """Turns the bundled fonts into outline data, so the film never depends on the viewer's own fonts.
 
-python3 tools/fonts.py <Geist-Variable.woff2> <JetBrainsMono-Regular.woff2> <JetBrainsMono-SemiBold.woff2>
-Writes src/type/{geist,mono}.json: per weight, each glyph's advance and outline (1000 units per em, y up), and kerning pairs."""
+python3 tools/fonts.py <Geist-Variable.woff2> <JetBrainsMono-Regular.woff2> <JetBrainsMono-SemiBold.woff2> [Noto Serif SC]
+Writes src/type/{geist,mono,han}.json: per weight, each glyph's advance and outline (1000 units per em, y up), and kerning pairs."""
 import io, json, os, sys
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
@@ -53,6 +53,10 @@ def pack(font, chars, kern_chars):
     return {'cap': round(os2.sCapHeight * k), 'x': round(os2.sxHeight * k), 'asc': round(font['hhea'].ascent * k), 'desc': round(font['hhea'].descent * k), 'g': {c: [round(font['hmtx'][cmap[ord(c)]][0] * k), glyph(font, gs, cmap[ord(c)])] for c in chars if ord(c) in cmap}, 'k': kerning(font, cmap, kern_chars)}
 
 geist, regular, semi = sys.argv[1:4]; out = {}
+if len(sys.argv) > 4:  # a CJK serif for the title and one closing remark; only the characters that are used
+    HAN = '留灯门开着，你才算回来。非官方作品全部画面由代码绘制'
+    json.dump({'400': pack(TTFont(sys.argv[4]), HAN, '')}, open(f'{ROOT}/src/type/han.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+
 for w in (300, 600):
     f = instancer.instantiateVariableFont(TTFont(geist), {'wght': w}); b = io.BytesIO(); f.flavor = None; f.save(b); b.seek(0); out[str(w)] = pack(TTFont(b), ASCII + LATIN + MATH, ASCII)
 json.dump(out, open(f'{ROOT}/src/type/geist.json', 'w'), ensure_ascii=False, separators=(',', ':'))

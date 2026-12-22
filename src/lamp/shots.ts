@@ -9,4 +9,6 @@ import { act7 } from './act7';
 import { act8 } from './act8';
 import { act9 } from './act9';
 import { act10 } from './act10';
-export const SHOTS: readonly Shot[] = [...act1, ...act2, ...act3, ...act4, ...act5, ...act6, ...act7, ...act8, ...act9, ...act10];
+import { act11 } from './act11';
+import { act12 } from './act12';
+export const SHOTS: readonly Shot[] = [...act1, ...act2, ...act3, ...act4, ...act5, ...act6, ...act7, ...act8, ...act9, ...act10, ...act11, ...act12];

@@ -21,5 +21,9 @@ export function foley(sr: number): [Buf, Buf] {
   tick(-8.72, 0.16, 0.4, 1500); tick(-8.62, 0.22, 0.4, 900); creak(-8.55, -7.25, 0.055, 0.35, 330, 250); for (const [t, g] of [[-7.55, 0.4], [-7.0, 0.5], [-5.25, 0.5], [-4.7, 0.45], [-4.25, 0.4]] as const) step(t, g, 0.3, 0);
   { const r = noise(99), b = new Band(1900, 0.8, sr); put(-3.1, 1.5, 0.2, (x) => b.run(r()) * 0.012 * Math.max(0, Math.sin(x * 2.1)) ** 2 * (0.6 + 0.4 * Math.sin(x * 31))); }
   tick(-0.005, 0.20, 0, 2300); tick(0.022, 0.32, 0, 1250); { const b = new Band(150, 3, sr); let first = 1; put(0.018, 0.12, 0, (x) => { const v = b.run(first); first = 0; return v * 1.1 * Math.exp(-x * 40); }); }
+  // after: a quiet morning
+  { const a = SONG + 0.5, b = SONG + TAIL; room(a, b, 0.034, 2.2, 1.6, 23); for (let i = 0; i < 20; i++) tick(a + 0.6 + i, 0.022 + 0.005 * (i % 2), 0.5, i % 2 ? 3100 : 2700); for (const [t, g] of [[215.95, 0.22], [216.7, 0.25], [217.45, 0.2]] as const) step(t, g, -0.1, 0);
+    const bird = (t: number, f: number, g: number, pan: number, n: number, up: number): void => { for (let j = 0; j < n; j++) { let ph = 0; const d = 0.055 + 0.03 * Math.abs(Math.sin(t * 7 + j * 3)), f0 = f * (1 + 0.10 * Math.sin(t * 13 + j * 2.3)); put(t + j * 0.125, d, pan, (x) => { const u = x / d; ph += (f0 * (1 + up * u + 0.03 * Math.sin(x * 230))) / sr; return Math.sin(2 * Math.PI * ph) * Math.sin(Math.PI * u) ** 2 * g; }); } };
+    for (const [t, f, g, p, n, up] of [[213.6, 3900, 0.012, -0.8, 3, 0.22], [214.9, 4700, 0.007, -0.5, 5, -0.16], [216.4, 3700, 0.013, -0.85, 2, 0.25], [218.3, 4400, 0.008, -0.6, 4, 0.12], [219.6, 3950, 0.013, -0.8, 3, 0.2], [221.9, 4900, 0.007, -0.4, 6, -0.14], [223.7, 3800, 0.012, -0.85, 3, 0.24], [226.1, 4500, 0.008, -0.6, 4, 0.1], [228.2, 3850, 0.012, -0.8, 2, 0.22], [230.4, 4600, 0.007, -0.5, 5, -0.12]] as const) bird(t, f, g, p, n, up); }
   return [L, R];
 }
