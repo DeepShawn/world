@@ -12,6 +12,6 @@ export async function open({ dir = path.join(ROOT, 'out/offline'), page = 'offli
   const gpu = process.env.MV_GPU ? [] : ['--use-gl=angle', '--use-angle=gl-egl'];
   const b = await playwright().chromium.launch({ args: [...gpu, '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--js-flags=--max-old-space-size=6000'], env: { ...process.env, ...(process.env.MV_GPU ? {} : { LIBGL_ALWAYS_SOFTWARE: '1', GALLIUM_DRIVER: 'llvmpipe' }), ...(threads ? { LP_NUM_THREADS: String(threads) } : {}) } });
   const p = await b.newPage(); const errors = []; p.on('pageerror', (e) => { errors.push(e.message); console.error('[page error]', e.message.slice(0, 600)); }); p.on('console', (m) => { const t = m.text(); if (m.type() === 'error' || t.startsWith('!')) { errors.push(t); console.error('[page]', t.slice(0, 1800)); } });
-  p.setDefaultTimeout(0); const url = `http://127.0.0.1:${srv.address().port}/`; await p.goto(url + page); await p.waitForFunction('window.MV');
+  p.setDefaultTimeout(0); const url = `http://127.0.0.1:${srv.address().port}/`; await p.goto(url + page); await p.waitForFunction('window.MV'); const own = path.join(ROOT, 'media/lyrics.json'); if (fs.existsSync(own)) await p.evaluate((w) => window.MV.words(w), JSON.parse(fs.readFileSync(own, 'utf8')).lines.map((l) => l.text)); // the listener's own words, if there are any
   return { page: p, url, errors, close: async () => { await b.close(); srv.close(); } };
 }

@@ -1,0 +1,5 @@
+// Puts the listener's own recording into place and adds the few sounds before and after it: node tools/sound.mjs <song file> [out/film.wav]
+import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process'; import { open, ROOT } from './host.mjs';
+const song = path.resolve(process.argv[2] ?? path.join(ROOT, 'media/music_original.m4a')), out = path.resolve(process.argv[3] ?? path.join(ROOT, 'out/film.wav')), raw = out + '.raw'; let got = null;
+const s = await open({ onFrame: (b) => { got = b; } }); await s.page.evaluate((u) => window.MV.sound(44100, u), s.url + 'sound'); await s.close(); fs.writeFileSync(raw, got);
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 's16le', '-ar', '44100', '-ac', '2', '-i', raw, '-i', song, '-filter_complex', '[1:a]aresample=44100,adelay=16000:all=1[s];[0:a][s]amix=inputs=2:normalize=0:duration=first[a]', '-map', '[a]', '-c:a', 'pcm_s16le', out]); fs.rmSync(raw); console.log('wrote', out, (fs.statSync(out).size / 4 / 44100).toFixed(3), 's');

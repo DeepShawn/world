@@ -22,6 +22,7 @@ export class Stage {
     mk('down', `void main(){ vec3 s=texture(A,uv).rgb*4.; for(int i=0;i<4;i++) s+=texture(A,uv+(vec2(float(i&1),float(i>>1))*2.-1.)*K.xy).rgb; o=vec4(s*.125,1.); }`);
     mk('up', `void main(){ vec3 s=vec3(0.); for(int i=0;i<4;i++){ vec2 d=(vec2(float(i&1),float(i>>1))*2.-1.); s+=texture(A,uv+d*K.xy).rgb*2.; } s+=texture(A,uv+vec2(2.*K.x,0.)).rgb+texture(A,uv-vec2(2.*K.x,0.)).rgb+texture(A,uv+vec2(0.,2.*K.y)).rgb+texture(A,uv-vec2(0.,2.*K.y)).rgb; o=vec4(s/12.*K.z,1.); }`);
     mk('add', `void main(){ o=vec4(texture(A,uv).rgb*K.x,1.); }`);
+    mk('grain', `void main(){ vec3 c=texture(A,uv).rgb; vec2 g=floor(gl_FragCoord.xy/M.z); float n=h3(vec3(g,K.w))+h3(vec3(g+7.,K.w+3.))-1.,l=dot(c,vec3(.3,.59,.11)); c+=n*K.y*(.4+.8*smoothstep(0.,.35,l)*(1.-.5*smoothstep(.6,1.,l))); o=vec4(c+(h2(gl_FragCoord.xy+K.w)-.5)/255.,1.); }`);
     // K: glow, grain, scan lines, frame number; M: output size, board scale
     mk('finish', `void main(){ vec3 c=texture(A,uv).rgb; c+=(1.-c)*min(texture(B,uv).rgb*K.x*1.9,vec3(1.)); vec2 q=uv-.5; c*=1.-.32*smoothstep(.34,.86,length(q*vec2(1.,.72))); if(K.z>0.) c*=1.-K.z*(.5+.5*cos(uv.y*1080.*PI*.5)); vec2 g=floor(gl_FragCoord.xy/M.z); float n=h3(vec3(g,K.w))+h3(vec3(g+7.,K.w+3.))-1.; float l=dot(c,vec3(.3,.59,.11)); c+=n*K.y*(.55+.45*smoothstep(0.,.5,l)); o=vec4(c+(h2(gl_FragCoord.xy+K.w)-.5)/255.,1.); }`);
   }
@@ -41,7 +42,7 @@ export class Stage {
   }
   /** Lines of the picture that 3D scenes are worked out in; above it they are enlarged with a sharp filter. Lines and letters are always drawn at full size. */
   deep = 1080; private spaces = new Map<string, { p: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }>(); private depths = new Map<string, THREE.WebGLRenderTarget>();
-  private set(q: { p: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }, u: Record<string, Val>, unit = 2): void {
+  set(q: { p: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }, u: Record<string, Val>, unit = 2): void {
     const gl = this.gl, at = (k: string): WebGLUniformLocation | null => { if (!q.at.has(k)) q.at.set(k, gl.getUniformLocation(q.p, k)); return q.at.get(k)!; }; for (const [k, v] of Object.entries(u)) { const l = at(k); if (typeof v === 'number') gl.uniform1f(l, v); else if ('tex' in v) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, v.tex); gl.uniform1i(l, unit++); } else if (Array.isArray(v[0])) { const w = (v[0] as number[]).length, f = new Float32Array((v as number[][]).flat()); if (w === 2) gl.uniform2fv(l, f); else if (w === 3) gl.uniform3fv(l, f); else gl.uniform4fv(l, f); } else { const f = v as readonly number[]; if (f.length === 2) gl.uniform2fv(l, f as number[]); else if (f.length === 3) gl.uniform3fv(l, f as number[]); else gl.uniform4fv(l, f as number[]); } }
   }
   /** Works out a space seen from `now` and puts it into the picture. `body` must define `vec4 scene(vec3 ro, vec3 rd)`: colour, and distance (negative: travels with the camera). `was`: the camera when the shutter opened. */
@@ -55,6 +56,8 @@ export class Stage {
     const gl = this.gl, pr = this.P[p]!; gl.bindFramebuffer(gl.FRAMEBUFFER, to ? this.fbo(to) : null); gl.viewport(0, 0, to?.width ?? this.w, to?.height ?? this.h); gl.useProgram(pr); gl.bindVertexArray(this.vao); if (o.add) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); } else gl.disable(gl.BLEND);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex(a)); gl.uniform1i(gl.getUniformLocation(pr, 'A'), 0); if (o.b) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.tex(o.b)); gl.uniform1i(gl.getUniformLocation(pr, 'B'), 1); } gl.uniform4fv(gl.getUniformLocation(pr, 'K'), K as number[]); if (o.M) gl.uniform4fv(gl.getUniformLocation(pr, 'M'), o.M as number[]); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
+  /** One finished frame: `paint` leaves its picture in the frame, film grain and dither are laid over it. */
+  whole(paint: (s: Stage) => void, o: { grain: number; frame: number }): void { const gl = this.gl; this.target = this.main; this.r.initRenderTarget(this.main); this.bind(); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); this.g.begin(this.w); paint(this); this.g.flush(); this.pass('grain', null, this.main, [0, o.grain, 0, o.frame], { M: [this.w, this.h, Math.max(1, this.h / 1080), 0] }); gl.bindVertexArray(null); this.r.resetState(); }
   /** Paints one frame. `paint(back)` draws the picture as it was `back` frames ago, so what lingers never depends on earlier output. */
   frame(paint: (back: number) => void, f: Finish, frameNo: number): void {
     const gl = this.gl, one = (back: number): void => { this.target = this.main; this.r.initRenderTarget(this.main); this.bind(); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); this.g.begin(this.w); paint(back); this.g.flush(); }; let src = this.main;

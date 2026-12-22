@@ -3,3 +3,10 @@ dist/
 out/
 *.log
 .DS_Store
+
+# the listener's own files: never part of the project
+media/
+*.mp3
+*.m4a
+*.lrc
+*.srt
