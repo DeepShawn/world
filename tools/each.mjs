@@ -1,0 +1,6 @@
+// One full-size still from the middle of every shot, in pieces that can run side by side: node tools/each.mjs part parts [--w 1920 --h 1080] [--at 0.55]
+import fs from 'node:fs'; import path from 'node:path'; import { open, ROOT } from './host.mjs';
+const a = process.argv.slice(2), get = (k, d) => { const i = a.indexOf('--' + k); return i < 0 ? d : Number(a[i + 1]); }, part = Number(a[0]), parts = Number(a[1]), W = get('w', 1920), H = get('h', 1080), at = get('at', 0.55), out = path.join(ROOT, 'out/shot/each'); fs.mkdirSync(out, { recursive: true });
+const s = await open({ threads: 2 }), list = await s.page.evaluate(([W, H]) => { window.MV.film.stage.resize(W, H); window.MV.film.stage.deep = H; return window.MV.film.shots.map((x) => [x.id, x.from, x.to, x.mix ?? 0]); }, [W, H]);
+for (const [i, [id, from, to, mix]] of list.entries()) { if (i % parts !== part) continue; const t = from + Math.max(mix, (Math.min(to, 233.9) - from) * at), b = await s.page.evaluate((t) => { window.MV.film.draw(t, { text: true }); return document.querySelector('canvas').toDataURL('image/jpeg', 0.93); }, t); fs.writeFileSync(path.join(out, `${String(i).padStart(2, '0')}-${id}.jpg`), Buffer.from(b.split(',')[1], 'base64')); }
+console.log(part, 'errors', s.errors?.length ?? 0, s.errors?.[0] ?? ''); await s.close();

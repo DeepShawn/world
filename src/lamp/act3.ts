@@ -62,7 +62,7 @@ export const act3: readonly Shot[] = [
   { id: 'sheet', from: beat(64), to: T11 - 0.04, take: sheet },
   { id: 'wheel', from: T11 - 0.04, to: line(13) - 0.05, take: wheel },
   { id: 'sea', from: line(13) - 0.05, to: line(15) - 0.03, take: sea },
-  { id: 'hall', from: line(15) - 0.03, to: T17 + 0.05, take: hall },
+  { id: 'corridor', from: line(15) - 0.03, to: T17 + 0.05, take: hall },
   { id: 'flip', from: T17 + 0.05, to: T18 - 0.05, take: flip },
   { id: 'tower', from: T18 - 0.05, to: line(19), take: tower },
 ];

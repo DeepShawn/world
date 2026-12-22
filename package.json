@@ -1,8 +1,8 @@
 {
-  "name": "world-execute-ttft",
+  "name": "leave-a-light-on",
   "version": "1.0.0",
   "private": true,
-  "description": "Time to First Token / 首字延迟 — an unofficial, fully code-drawn music video for Mili's \"world.execute(me);\"",
+  "description": "留灯 / Leave a Light On: an unofficial film, drawn entirely by code, for Mili's \"world.execute(me);\"",
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "engines": {
@@ -15,7 +15,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "shot": "node tools/shot.mjs",
-    "render": "node tools/render.mjs"
+    "render": "node tools/render.mjs",
+    "build:offline": "MV_OFFLINE=1 vite build",
+    "sound": "node tools/sound.mjs",
+    "page": "node tools/page.mjs"
   },
   "dependencies": {
     "mediabunny": "^1.66.8",

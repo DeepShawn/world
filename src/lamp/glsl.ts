@@ -46,10 +46,10 @@ void lamp(vec3 ro,vec3 rd,vec3 A,inout vec3 c,inout float t){
   float T1=g1<0.?t:min(g1,t);
   { vec3 N=-gn(q0+rd*T1,u); float nv=max(dot(-rd,N),0.),F=.03+.97*pow(1.-nv,5.); if(T1<t) c=c*(1.-F*.6)+env(reflect(rd,N))*F*.55+wm*Li.x*pow(1.-nv,3.)*.05; }
   // glass stem, feed wires, the filament
-  { vec2 k=thread(ro,rd,La.xyz+u*(RB+.04),La.xyz+u*.074,.0075); if(k.y<t) c=mix(c,c*.72+env(rd)*.10+wm*Li.x*.05,k.x*.8); k=thread(ro,rd,La.xyz+u*.080,La.xyz+u*.074,.0105); if(k.y<t) c=mix(c,c*.7+wm*Li.x*.12,k.x*.7);
-    for(int i=0;i<2;i++){ float e=i==0?-1.:1.; k=thread(ro,rd,La.xyz+u*.078+Fx*e*.005,i==0?Wa:Wb,.0006); if(k.y<t) c=mix(c,vec3(.10,.085,.07)*(.05+Li.x*.5)+hot(Pe.x*.62)*Pe.y*.22,k.x); } }
-  float T; vec4 p=person(ro,rd,T); if(T<t){ vec3 q=ro+rd*T-Fp.xyz; float h=Pe.x*(Pe.z>.999?1.:smoothstep(0.,.25,Pe.z*1.3-length(q)/Fp.w*1.6)); c=mix(c,c*.14+vec3(.020,.018,.017)*(1.+2.*Wi.w+3.*Dr.y),(p.r+.5*p.g)*(1.-smoothstep(.0,.22,h))*.85); c+=hot(h)*Pe.y*(p.r+p.g*.38)+hot(h)*Pe.w*p.b; if(p.r+p.g>.22) t=T; }
-  if(g0>0.){ vec3 N=gn(q0+rd*g0,u); float nv=max(dot(-rd,N),0.),F=.035+.965*pow(1.-nv,5.); c=c*(1.-F)+env(reflect(rd,N))*F+wm*Li.x*pow(1.-nv,4.)*.10; if(nv<.42) t=g0; }
+  { vec2 k=thread(ro,rd,La.xyz+u*(RB+.04),La.xyz+u*.074,.0075); k.x*=smoothstep(RB+.034,RB+.006,dot(q0+rd*k.y,u)); if(k.y<t) c=mix(c,c*.72+env(rd)*.10+wm*Li.x*.05,k.x*.8); k=thread(ro,rd,La.xyz+u*.080,La.xyz+u*.074,.0105); if(k.y<t) c=mix(c,c*.7+wm*Li.x*.12,k.x*.7);
+    float turn=dot(Wa-Wb,Fx); for(int i=0;i<2;i++){ float e=i==0?-1.:1.; k=thread(ro,rd,La.xyz+u*.078+Fx*e*.005,turn*e>0.?Wa:Wb,.0006); if(k.y<t) c=mix(c,vec3(.10,.085,.07)*(.05+Li.x*.5)+hot(Pe.x*.62)*Pe.y*.22,k.x); } }
+  float T; vec4 p=person(ro,rd,T); if(T<t){ if(p.r+p.g>.22) c=min(c,env(rd)+.03); /* a line is in focus, what shines through it is not */ vec3 q=ro+rd*T-Fp.xyz; float h=Pe.x*(Pe.z>.999?1.:smoothstep(0.,.25,Pe.z*1.3-length(q)/Fp.w*1.6)); c=mix(c,c*.14+vec3(.020,.018,.017)*(1.+2.*Wi.w+3.*Dr.y),(p.r+.5*p.g)*(1.-smoothstep(.0,.22,h))*.85); c*=1.-.9*min(p.r+.5*p.g,1.)*smoothstep(.0,.22,h); c+=hot(h)*Pe.y*(p.r+p.g*.38)+hot(h)*Pe.w*p.b; if(p.r+p.g>.22) t=T; }
+  if(g0>0.){ vec3 N=gn(q0+rd*g0,u); float nv=max(dot(-rd,N),0.),F=.035+.965*pow(1.-nv,5.); c=c*(1.-F)+env(reflect(rd,N))*F+wm*Li.x*pow(1.-nv,4.)*.10; if(nv<.2) t=g0; }
 }
 `;
 

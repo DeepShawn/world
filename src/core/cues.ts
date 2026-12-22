@@ -1,5 +1,5 @@
 // When each of the 92 lines is sung, in seconds of the recording: start, end, then the start of every word. Numbers only; the words themselves come from the listener's own file.
-// Checked against the recording in three ways, see docs/TIMING.md.
+// Word starts from FrostNovaOrg/world-execute-web, data/timing.json (AGPL-3.0-or-later), shifted by -0.122 s to this recording, fitted to the listener's lines and checked against it: docs/TIMING.md.
 export const LINES: readonly (readonly number[])[] = [
   [0.12, 1.79, 0.12, 0.72, 0.96, 1.1, 1.48],
   [1.82, 3.87, 1.82, 2.46, 2.68, 3.02, 3.18],

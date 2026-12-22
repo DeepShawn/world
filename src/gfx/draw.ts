@@ -145,6 +145,12 @@ export class Gfx {
   }
 }
 
+/** A program that is being compiled while other things go on. */
+export interface Early { /** ready to be looked at without a pause */ done(): boolean; /** waits if need be, and throws when it did not work */ check(): WebGLProgram }
+export function begin(gl: WebGL2RenderingContext, vs: string, fs: string): Early {
+  const side = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null, p = gl.createProgram()!, sh = ([[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const).map(([t, s]) => { const h = gl.createShader(t)!; gl.shaderSource(h, s); gl.compileShader(h); gl.attachShader(p, h); return h; }); gl.linkProgram(p);
+  return { done: () => !side || !!gl.getProgramParameter(p, side.COMPLETION_STATUS_KHR), check: () => { if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('shader: ' + (sh.map((h) => gl.getShaderInfoLog(h)).join('') || gl.getProgramInfoLog(p)) + '\n' + fs.slice(-900)); return p; } };
+}
 export function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
   const p = gl.createProgram()!; for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) { const h = gl.createShader(t)!; gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error('shader: ' + gl.getShaderInfoLog(h) + '\n' + s.slice(-900)); gl.attachShader(p, h); }
   gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('program: ' + gl.getProgramInfoLog(p)); return p;
